@@ -35,6 +35,10 @@ public partial class App : Application
         if (e.Args.Contains("--smoke")) window.ContentRendered += window.Smoke;
 #endif
         window.Show();
+#if DEBUG
+        if (e.Args.Contains("--smoke")) return;
+#endif
+        window.StartUpdateCheck();
     }
     protected override void OnExit(ExitEventArgs e)
     {

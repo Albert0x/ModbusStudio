@@ -10,20 +10,84 @@ namespace ModbusStudio.App;
 public partial class MainWindow
 {
     string? stagedUpdate;
+    UpdatePackage? offeredUpdate;
+    CancellationTokenSource? startupCheck;
+
+    internal async void StartUpdateCheck()
+    {
+        using var cancel=new CancellationTokenSource(TimeSpan.FromSeconds(18));
+        startupCheck=cancel;
+        void StopCheck(object? sender,EventArgs e) => cancel.Cancel();
+        Closed+=StopCheck;
+        try
+        {
+            await Task.Delay(3000,cancel.Token);
+            using var client=new HttpClient {MaxResponseContentBufferSize=2*1024*1024};
+            await CheckInBackground(client,cancel.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            if (!closing && startupCheck!=null) Info("启动检查更新超时，可稍后手动检查。");
+        }
+        catch (Exception ex)
+        {
+            if (!closing && !cancel.IsCancellationRequested) Info("启动检查更新未完成 · "+ex.Message);
+        }
+        finally
+        {
+            Closed-=StopCheck;
+            startupCheck=null;
+        }
+    }
+
+    async Task CheckInBackground(HttpClient client,CancellationToken token)
+    {
+        var package=await Task.Run(()=>UpdatePackage.Check(client,token,startup:true),token);
+        if (closing || token.IsCancellationRequested || package==null) return;
+        offeredUpdate=package;
+        UpdateButton.Content=$"新版 v{package.Version}";
+        UpdateButton.Background=new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(18,100,174));
+        UpdateButton.Foreground=System.Windows.Media.Brushes.White;
+        LaterButton.Visibility=Visibility.Visible;
+        Info($"发现 v{package.Version}，点击顶部新版按钮查看，当前通信不受影响。");
+    }
+
+    void DismissUpdate(object sender,RoutedEventArgs e) => ResetUpdateNotice();
+
+    void ResetUpdateNotice()
+    {
+        UpdateButton.Content="检查更新";
+        UpdateButton.Background=System.Windows.Media.Brushes.Transparent;
+        UpdateButton.ClearValue(ForegroundProperty);
+        LaterButton.Visibility=Visibility.Collapsed;
+        offeredUpdate=null;
+    }
+
+    static void OpenReleases(object sender,RoutedEventArgs e)
+    {
+        try { Process.Start(new ProcessStartInfo(UpdatePackage.Releases) {UseShellExecute=true}); }
+        catch (Exception ex) { MessageBox.Show(ex.Message,"无法打开 GitHub 发布页"); }
+    }
 
     void CheckUpdates(object sender,RoutedEventArgs e)
     {
         if (closing) return;
+        startupCheck?.Cancel();
+        startupCheck=null;
         string? program=Environment.ProcessPath;
         using var cancel=new CancellationTokenSource();
         using var client=new HttpClient {Timeout=TimeSpan.FromSeconds(30)};
         var status=new TextBlock {Text="正在检查 GitHub 公开版本（含预发布版）…",TextWrapping=TextWrapping.Wrap};
         var bar=new ProgressBar {Height=6,Margin=new Thickness(0,15,0,14),IsIndeterminate=true};
         var action=new Button {Content="取消",MinWidth=84,HorizontalAlignment=HorizontalAlignment.Right};
+        var releases=new Button {Content="打开发布页",Visibility=Visibility.Collapsed,Margin=new Thickness(0,0,10,0)};
+        releases.Click+=OpenReleases;
+        var buttons=new StackPanel {Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right,
+            Children={releases,action}};
         var dialog=new Window {Title=$"检查更新 · 当前 v{UpdatePackage.Current}",Owner=this,Width=430,
             WindowStartupLocation=WindowStartupLocation.CenterOwner,SizeToContent=SizeToContent.Height,
             ResizeMode=ResizeMode.NoResize,Background=Background,Foreground=Foreground,
-            Content=new StackPanel {Margin=new Thickness(20),Children={status,bar,action}}};
+            Content=new StackPanel {Margin=new Thickness(20),Children={status,bar,buttons}}};
         bool busy=true;
         action.Click+=(_,_)=>dialog.Close();
         dialog.Closing+=(_,args)=>{
@@ -37,7 +101,7 @@ public partial class MainWindow
             string? pending=null;
             try
             {
-                var package=await UpdatePackage.Check(client,cancel.Token);
+                var package=offeredUpdate ?? await UpdatePackage.Check(client,cancel.Token);
                 cancel.Token.ThrowIfCancellationRequested();
                 if (package==null) { status.Text=$"当前 v{UpdatePackage.Current} 已是最新可用版本。\n程序位置：{program}"; return; }
                 if (views.Values.Any(v=>v.Occupied))
@@ -51,15 +115,21 @@ public partial class MainWindow
                     status.Text="请使用官方 Windows x64 单文件发布包进行在线更新。";
                     return;
                 }
-                if (MessageBox.Show(dialog,$"发现 v{package.Version}（{package.Size/1048576d:F1} MiB）。下载并校验后将保存工作区、更新程序并重启。继续吗？",
+                string size=package.Size>0 ? $"（{package.Size/1048576d:F1} MiB）" : "";
+                if (MessageBox.Show(dialog,$"发现 v{package.Version}{size}。下载并校验后将保存工作区、更新程序并重启。继续吗？",
                     "发现新版本",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)
                 { busy=false; dialog.Close(); return; }
 
                 cancel.CancelAfter(TimeSpan.FromMinutes(15));
                 status.Text="正在下载…";
-                bar.IsIndeterminate=false;
+                bar.IsIndeterminate=package.Size==0;
                 var progress=new Progress<long>(bytes=>{
                     if (!busy || pending!=null || cancel.IsCancellationRequested) return;
+                    if (package.Size==0)
+                    {
+                        status.Text=$"正在下载 v{package.Version}  ·  已接收 {bytes/1048576d:F1} MiB";
+                        return;
+                    }
                     bar.Value=100d*bytes/package.Size;
                     status.Text=$"正在下载 v{package.Version}  ·  {Math.Floor(bar.Value)}%\n{bytes/1048576d:F1} / {package.Size/1048576d:F1} MiB";
                 });
@@ -68,6 +138,7 @@ public partial class MainWindow
                     81920,FileOptions.Asynchronous|FileOptions.DeleteOnClose);
                 await package.Download(client,zip,progress,cancel.Token);
                 pending=prefix+".new.exe";
+                bar.IsIndeterminate=false;
                 bar.Value=100;
                 status.Text="SHA-256 校验通过，正在核对程序名称和版本…";
                 await Task.Run(()=>package.Stage(zip,pending),cancel.Token);
@@ -79,7 +150,7 @@ public partial class MainWindow
             catch (OperationCanceledException)
             {
                 if (cancel.IsCancellationRequested && !action.IsEnabled) { busy=false; dialog.Close(); }
-                else status.Text="检查或下载超时，请检查网络后重试。";
+                else { status.Text="检查或下载超时，请检查网络后重试。"; releases.Visibility=Visibility.Visible; }
             }
             catch (Exception ex)
             {
@@ -92,6 +163,8 @@ public partial class MainWindow
                     HttpRequestException => "无法从 GitHub 获取更新，请检查网络后重试。\n"+ex.Message,
                     _ => "更新失败。\n"+ex.Message
                 };
+                releases.Visibility=Visibility.Visible;
+                ResetUpdateNotice();
                 Error(status.Text);
             }
             finally

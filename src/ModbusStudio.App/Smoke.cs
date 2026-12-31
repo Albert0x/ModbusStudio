@@ -11,6 +11,7 @@ using System.Windows.Threading;
 using System.Windows.Media.Imaging;
 using System.Net;
 using System.Net.Sockets;
+using System.Net.Http;
 
 namespace ModbusStudio.App;
 
@@ -26,6 +27,22 @@ public partial class MainWindow
         var command=right ? item.NewVerticalTabGroupCommand : item.NewHorizontalTabGroupCommand;
         if (!command.CanExecute(null)) throw new InvalidOperationException("无法拆分标签");
         command.Execute(null);
+    }
+
+    sealed class UpdateFeed : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken token)
+        {
+            if (request.RequestUri!.AbsoluteUri!=UpdatePackage.Releases+".atom")
+                throw new InvalidOperationException("启动检查不应调用 API 或下载程序");
+            var xml=$"""
+                <feed xmlns="http://www.w3.org/2005/Atom"><entry>
+                <link href="{UpdatePackage.Releases}/tag/v0.9.7"/>
+                <content>SHA-256 &lt;code&gt;{new string('a',64)}&lt;/code&gt;</content>
+                </entry></feed>
+                """;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK){Content=new StringContent(xml)});
+        }
     }
 
     internal async void Smoke(object? sender, EventArgs e)
@@ -117,6 +134,18 @@ public partial class MainWindow
             await Task.Delay(1300);
             if (!Master.Online || Slave.Clients != 1 || ((RegisterRow)Master.Table.Items[0]).Value != 2205)
                 throw new InvalidOperationException($"闭环失败，在线 {Master.Online}，连接数 {Slave.Clients}，{Master.Hint.Text}");
+            using (var http=new HttpClient(new UpdateFeed()))
+            {
+                long received=rx;
+                await CheckInBackground(http,CancellationToken.None);
+                await Task.Delay(1200);
+                if (!Master.Running || rx<=received || !LaterButton.IsVisible || stagedUpdate!=null ||
+                    !Equals(UpdateButton.Content,"新版 v0.9.7")) throw new InvalidOperationException("更新提示影响轮询");
+                Capture("update-notice");
+                LaterButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                if (LaterButton.IsVisible || !Master.Running || offeredUpdate!=null)
+                    throw new InvalidOperationException("忽略更新失败");
+            }
             // 避免测试驱动在定时轮询占用连接时直接调用编辑。
             Master.Poll.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await WaitIdle(Master);

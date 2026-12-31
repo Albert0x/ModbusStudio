@@ -3,6 +3,9 @@ using System.IO.Compression;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.RegularExpressions;
+using System.Xml.Linq;
+using System.Net;
 
 namespace ModbusStudio.Infrastructure;
 
@@ -20,13 +23,51 @@ public sealed record UpdatePackage(Version Version, Uri Url, long Size, string D
         return request;
     }
 
-    public static async Task<UpdatePackage?> Check(HttpClient client,CancellationToken token)
+    public const string Releases="https://github.com/"+Repo+"/releases";
+    static string Name(Version version) => $"ModbusStudio-v{version}-win-x64.zip";
+    static Uri PackageUrl(Version version) => new($"{Releases}/download/v{version}/{Name(version)}");
+
+    // 启动只读取公开订阅源，不占用 REST API 匿名配额。手动查询优先使用附件元数据。
+    public static async Task<UpdatePackage?> Check(HttpClient client,CancellationToken token,bool startup=false)
     {
-        using var request=Request(new($"https://api.github.com/repos/{Repo}/releases?per_page=100"));
-        using var response=await client.SendAsync(request,token);
-        response.EnsureSuccessStatusCode();
-        using var json=JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(token));
-        return Latest(json.RootElement,Current);
+        if (!startup)
+        {
+            using var request=Request(new($"https://api.github.com/repos/{Repo}/releases?per_page=100"));
+            using var response=await client.SendAsync(request,token).ConfigureAwait(false);
+            if (response.StatusCode is not (HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests))
+            {
+                response.EnsureSuccessStatusCode();
+                using var json=JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(token).ConfigureAwait(false));
+                return Latest(json.RootElement,Current);
+            }
+        }
+
+        using var feed=Request(new(Releases+".atom"));
+        using var result=await client.SendAsync(feed,token).ConfigureAwait(false);
+        result.EnsureSuccessStatusCode();
+        string xml=await result.Content.ReadAsStringAsync(token).ConfigureAwait(false);
+        XNamespace atom="http://www.w3.org/2005/Atom";
+        var root=XDocument.Parse(xml).Root;
+        if (root?.Name!=atom+"feed" || !root.Elements(atom+"entry").Any())
+            throw new InvalidDataException("未能读取 GitHub 发布列表。");
+        Version newest=Current;
+        string notes="";
+        foreach (var entry in root.Elements(atom+"entry"))
+        {
+            string? href=(string?)entry.Element(atom+"link")?.Attribute("href");
+            const string prefix=Releases+"/tag/v";
+            if (href==null || !href.StartsWith(prefix,StringComparison.Ordinal) ||
+                !Version.TryParse(href.AsSpan(prefix.Length),out var version) ||
+                version.Build<0 || version.Revision>=0 || href!=prefix+version || version<=newest) continue;
+            newest=version;
+            notes=entry.Element(atom+"content")?.Value ?? "";
+        }
+        if (newest==Current) return null;
+        var hashes=Regex.Matches(notes,@"SHA-256\s*<code>([a-fA-F0-9]{64})</code>",RegexOptions.CultureInvariant);
+        if (hashes.Count!=1)
+            throw new InvalidDataException($"发现 v{newest}，发布说明缺少唯一的 SHA-256，暂不能自动安装。");
+        // 订阅源没有精确字节数，下载时仍限制最大体积并校验完整摘要。
+        return new(newest,PackageUrl(newest),0,hashes[0].Groups[1].Value);
     }
 
     public static UpdatePackage? Latest(JsonElement releases,Version current)
@@ -40,8 +81,8 @@ public sealed record UpdatePackage(Version Version, Uri Url, long Size, string D
             if (tag==null || !tag.StartsWith('v') || !Version.TryParse(tag.AsSpan(1),out var version) ||
                 version.Revision>=0 || version.Build<0 || tag!="v"+version || version<=(latest?.Version ?? current)) continue;
             if (version>newest) newest=version;
-            string name=$"ModbusStudio-{tag}-win-x64.zip";
-            var url=new Uri($"https://github.com/{Repo}/releases/download/{tag}/{name}");
+            string name=Name(version);
+            var url=PackageUrl(version);
             foreach (var asset in release.GetProperty("assets").EnumerateArray())
             {
                 if (asset.GetProperty("name").GetString()!=name || asset.GetProperty("state").GetString()!="uploaded") continue;
@@ -67,20 +108,20 @@ public sealed record UpdatePackage(Version Version, Uri Url, long Size, string D
         using var hash=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         byte[] buffer=new byte[81920];
         long received=0;
-        int last=-1;
+        long last=-1;
         int count;
         while ((count=await input.ReadAsync(buffer,token))>0)
         {
             received+=count;
-            if (received>Size) throw new InvalidDataException("更新包超过预期大小。");
+            if (received>MaxSize || Size>0 && received>Size) throw new InvalidDataException("更新包超过预期大小。");
             hash.AppendData(buffer,0,count);
             await output.WriteAsync(buffer.AsMemory(0,count),token);
-            int percent=(int)(100*received/Size);
-            if (last==percent) continue;
-            last=percent;
+            long step=Size>0 ? 100*received/Size : received/262144;
+            if (last==step) continue;
+            last=step;
             progress.Report(received);
         }
-        if (received!=Size || !Convert.ToHexString(hash.GetHashAndReset()).Equals(Digest,StringComparison.OrdinalIgnoreCase))
+        if (received==0 || Size>0 && received!=Size || !Convert.ToHexString(hash.GetHashAndReset()).Equals(Digest,StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("更新包不完整或 SHA-256 校验失败。");
     }
 

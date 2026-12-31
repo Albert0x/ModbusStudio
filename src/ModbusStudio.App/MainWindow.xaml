@@ -42,7 +42,8 @@
        </ContextMenu>
       </Button.ContextMenu>
      </Button>
-     <Button Content="检查更新" Click="CheckUpdates" Background="Transparent" ToolTip="检查 GitHub 公开版本（含预发布版）"/>
+     <Button x:Name="UpdateButton" Content="检查更新" Click="CheckUpdates" Background="Transparent" ToolTip="检查 GitHub 公开版本（含预发布版）"/>
+     <Button x:Name="LaterButton" Content="稍后" Visibility="Collapsed" Click="DismissUpdate" ToolTip="本次启动不再提醒" Background="Transparent" Padding="5,4"/>
     </StackPanel>
    </StackPanel>
    <TextBlock x:Name="ProjectLabel" Text="本地工作区" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis" Margin="12,0" HorizontalAlignment="Center"/>

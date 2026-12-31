@@ -1,6 +1,6 @@
 # Modbus Studio
 
-**[下载 GitHub 最新预发布版 v0.9.5（Windows x64 · ZIP）](https://github.com/Albert0x/ModbusStudio/releases/download/v0.9.5/ModbusStudio-v0.9.5-win-x64.zip)** · [预发布说明](https://github.com/Albert0x/ModbusStudio/releases/tag/v0.9.5) · [所有版本](https://github.com/Albert0x/ModbusStudio/releases)
+**[下载 GitHub 最新预发布版 v0.9.6（Windows x64 · ZIP）](https://github.com/Albert0x/ModbusStudio/releases/download/v0.9.6/ModbusStudio-v0.9.6-win-x64.zip)** · [预发布说明](https://github.com/Albert0x/ModbusStudio/releases/tag/v0.9.6) · [所有版本](https://github.com/Albert0x/ModbusStudio/releases)
 
 Modbus Studio 将 Modbus TCP / RTU 主站和模拟从站集成在同一个工作台中。可以连接现场设备，也可以在一台电脑上模拟通信，无需外接硬件。
 
@@ -14,16 +14,14 @@ Modbus Studio 将 Modbus TCP / RTU 主站和模拟从站集成在同一个工作
 
 ## 在线更新
 
-**从 v0.9.4 升到 v0.9.5**　使用已发布的 v0.9.4，先保存项目并停止通信，点击「检查更新」，确认目标为 v0.9.5。下载后等待自动重启。右下角应显示 **v0.9.5**，悬停可查看程序路径。确认原布局已恢复、连接保持离线，再手动连接设备。
+**从 v0.9.4 或 v0.9.5 升级**　先保存项目并停止通信，点击「检查更新」。如果遇到 403 限流，请退出旧程序，使用本页顶部的 ZIP 手动升级。启动后确认右下角显示 **v0.9.6**，再连接设备。
 
-v0.9.5 增加下载量显示和校验阶段提示，区分网络限制、程序包缺失和目录权限问题。这些提示从下一次使用 v0.9.5 更新时生效。
+**v0.9.6 起**，启动约 3 秒后在后台查询一次本仓库的公开发布订阅源，包含预发布版。发现新版时，点击顶部「新版 v…」查看详情，或选「稍后」收起提示。检查失败只记日志，不打断轮询，不自动下载或重启。
 
-**从 v0.9.3 或更早版本升级**　先退出旧程序，下载本页顶部的 ZIP 并解压到有写入权限的独立目录，运行 `ModbusStudio.App.exe`。旧版本没有检查更新入口。工作区配置保存在本机用户目录中。
+手动「检查更新」遇到 GitHub API 限流（403 或 429）时，会改查发布订阅源。若旧版出现 `403 rate limit exceeded`，可等待限流解除，或保存项目、停止通信并退出旧程序，将新版 ZIP 解压到独立可写目录后运行 `ModbusStudio.App.exe`。工作区配置保存在本机用户目录中。
 
-**从 v0.9.4 开始**　点击顶部「检查更新」，手动查询本仓库的 Windows x64 版本，包含公开预发布版。启动时不会主动联网。
-
-1. 如有新版，先保存项目、断开主站并停止从站监听。关闭其他运行实例，再点「检查更新」。
-2. 核对版本号和大小后确认下载。下载期间可以取消。程序会核对 GitHub 提供的 SHA-256、程序名称及版本，然后保存工作区并重启，重启后保持离线。
+1. 如有新版，先保存项目、断开主站并停止从站监听。关闭其他运行实例，再点顶部的新版提示或「检查更新」。
+2. 核对目标版本号后确认下载。下载期间可以取消。程序会核对 GitHub 提供的 SHA-256、程序名称及版本，然后保存工作区并重启，重启后保持离线。
 3. 更新仅替换主程序，旧 EXE 在同目录保留为带版本号和时间的 `.bak` 文件。示例、README 和个人项目不会被覆盖。需要新版示例时可下载完整 ZIP。
 
 网络受限、GitHub 请求次数超限或校验失败时，稍后重试或使用顶部链接手动下载。若新版无法正常运行，退出程序后将旧版备份复制到单独目录并改名为 `ModbusStudio.App.exe` 即可恢复旧程序。请保留重要项目的独立副本。
@@ -190,9 +188,11 @@ TCP 与 RTU 采用相同的操作方式。功能码以十六进制显示，0F �
 .tools/sdk/dotnet.exe restore --packages "$PWD/.tools/packages" -r win-x64
 .tools/sdk/dotnet.exe test --no-restore -r win-x64
 .tools/sdk/dotnet.exe run --project src/ModbusStudio.App -r win-x64 --no-restore -- --smoke
-.tools/sdk/dotnet.exe publish src/ModbusStudio.App -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -o artifacts/v0.9.5
+.tools/sdk/dotnet.exe publish src/ModbusStudio.App -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -o artifacts/v0.9.6
 ```
 
-Debug 专用的 `--smoke` 在 TCP 回环临时端口和内存模拟串口执行界面测试，结果与截图写入 `artifacts/smoke-0.9.5`。Release 不包含测试入口。NModbus 仅用于独立互操作测试，生产代码在 Communication 层处理 MBAP、RTU 分帧、CRC 和原始帧，Core 处理寄存器与 PDU。
+Debug 专用的 `--smoke` 在 TCP 回环临时端口和内存模拟串口执行界面测试，结果与截图写入 `artifacts/smoke-0.9.6`。Release 不包含测试入口。NModbus 仅用于独立互操作测试，生产代码在 Communication 层处理 MBAP、RTU 分帧、CRC 和原始帧，Core 处理寄存器与 PDU。
 
 正式上架前沿用 0.x.y 版本号，0.9.x 之后的功能版可使用 0.10.0、0.11.0。
+
+发布时，标签使用 `vX.Y.Z`，附件命名为 `ModbusStudio-vX.Y.Z-win-x64.zip`。发布说明中用 SHA-256 后跟反引号包裹的 64 位十六进制摘要，确保订阅源可以提供 ZIP 校验信息。
