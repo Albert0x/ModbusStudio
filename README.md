@@ -1,6 +1,6 @@
 # Modbus Studio
 
-**[下载 GitHub 最新预发布版 v0.9.6（Windows x64 · ZIP）](https://github.com/Albert0x/ModbusStudio/releases/download/v0.9.6/ModbusStudio-v0.9.6-win-x64.zip)** · [预发布说明](https://github.com/Albert0x/ModbusStudio/releases/tag/v0.9.6) · [所有版本](https://github.com/Albert0x/ModbusStudio/releases)
+**[下载 GitHub 最新预发布版 v0.9.7（Windows x64 · ZIP）](https://github.com/Albert0x/ModbusStudio/releases/download/v0.9.7/ModbusStudio-v0.9.7-win-x64.zip)** · [预发布说明](https://github.com/Albert0x/ModbusStudio/releases/tag/v0.9.7) · [所有版本](https://github.com/Albert0x/ModbusStudio/releases)
 
 Modbus Studio 将 Modbus TCP / RTU 主站和模拟从站集成在同一个工作台中。可以连接现场设备，也可以在一台电脑上模拟通信，无需外接硬件。
 
@@ -14,7 +14,11 @@ Modbus Studio 将 Modbus TCP / RTU 主站和模拟从站集成在同一个工作
 
 ## 在线更新
 
-**从 v0.9.4 或 v0.9.5 升级**　先保存项目并停止通信，点击「检查更新」。如果遇到 403 限流，请退出旧程序，使用本页顶部的 ZIP 手动升级。启动后确认右下角显示 **v0.9.6**，再连接设备。
+**从 v0.9.4 或 v0.9.5 升级**　先保存项目并停止通信，点击「检查更新」。如果遇到 403 限流，请退出旧程序，使用本页顶部的 ZIP 手动升级。启动后确认右下角显示 **v0.9.7**，再连接设备。
+
+**从 v0.9.6 升级到 v0.9.7**　启动 v0.9.6 后等待顶部出现「新版 v0.9.7」，也可点击「检查更新」。先保存项目、断开主站并停止从站监听，关闭其他实例，再确认下载。若仍在通信，可点「稍后」。
+
+**重启后核对**　点击右下角版本号，确认显示 v0.9.7、启动时间已更新、程序路径与升级前一致。「打开程序目录」可查看旧程序备份 `ModbusStudio.App.exe.v0.9.6.时间戳.bak`。确认布局和点位后再手动连接，程序不会自动恢复现场通信。
 
 **v0.9.6 起**，启动约 3 秒后在后台查询一次本仓库的公开发布订阅源，包含预发布版。发现新版时，点击顶部「新版 v…」查看详情，或选「稍后」收起提示。检查失败只记日志，不打断轮询，不自动下载或重启。
 
@@ -188,10 +192,10 @@ TCP 与 RTU 采用相同的操作方式。功能码以十六进制显示，0F �
 .tools/sdk/dotnet.exe restore --packages "$PWD/.tools/packages" -r win-x64
 .tools/sdk/dotnet.exe test --no-restore -r win-x64
 .tools/sdk/dotnet.exe run --project src/ModbusStudio.App -r win-x64 --no-restore -- --smoke
-.tools/sdk/dotnet.exe publish src/ModbusStudio.App -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -o artifacts/v0.9.6
+.tools/sdk/dotnet.exe publish src/ModbusStudio.App -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -o artifacts/v0.9.7
 ```
 
-Debug 专用的 `--smoke` 在 TCP 回环临时端口和内存模拟串口执行界面测试，结果与截图写入 `artifacts/smoke-0.9.6`。Release 不包含测试入口。NModbus 仅用于独立互操作测试，生产代码在 Communication 层处理 MBAP、RTU 分帧、CRC 和原始帧，Core 处理寄存器与 PDU。
+Debug 专用的 `--smoke` 在 TCP 回环临时端口和内存模拟串口执行界面测试，结果与截图写入 `artifacts/smoke-0.9.7`。Release 不包含测试入口。NModbus 仅用于独立互操作测试，生产代码在 Communication 层处理 MBAP、RTU 分帧、CRC 和原始帧，Core 处理寄存器与 PDU。
 
 正式上架前沿用 0.x.y 版本号，0.9.x 之后的功能版可使用 0.10.0、0.11.0。
 

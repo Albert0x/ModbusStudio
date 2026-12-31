@@ -58,7 +58,10 @@ public partial class MainWindow : Window
         Palette();
         InitializeComponent();
         VersionLabel.Text=$"Modbus Studio   v{UpdatePackage.Current}";
-        VersionLabel.ToolTip=Environment.ProcessPath;
+        VersionButton.ToolTip=$"点击查看启动时间和程序目录\n{Environment.ProcessPath}";
+        RunPath.Text=Environment.ProcessPath ?? AppContext.BaseDirectory;
+        using (var process=System.Diagnostics.Process.GetCurrentProcess())
+            RunDetails.Text=$"Modbus Studio v{UpdatePackage.Current}    ·    启动时间 {process.StartTime:yyyy-MM-dd HH:mm:ss}";
         LoadPages(saved);
         SetProject(path);
         localWorkspace = project == null;

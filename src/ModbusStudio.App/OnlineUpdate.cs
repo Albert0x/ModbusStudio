@@ -13,6 +13,18 @@ public partial class MainWindow
     UpdatePackage? offeredUpdate;
     CancellationTokenSource? startupCheck;
 
+    void ToggleVersion(object sender,RoutedEventArgs e)
+    {
+        VersionPanel.Visibility=VersionPanel.Visibility==Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    void OpenProgramFolder(object sender,RoutedEventArgs e)
+    {
+        var folder=Path.GetDirectoryName(Environment.ProcessPath) ?? AppContext.BaseDirectory;
+        try { Process.Start(new ProcessStartInfo(folder) {UseShellExecute=true}); }
+        catch (Exception ex) { MessageBox.Show(this,ex.Message,"无法打开程序目录"); }
+    }
+
     internal async void StartUpdateCheck()
     {
         using var cancel=new CancellationTokenSource(TimeSpan.FromSeconds(18));

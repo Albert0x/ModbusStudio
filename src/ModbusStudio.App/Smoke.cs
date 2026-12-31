@@ -29,6 +29,8 @@ public partial class MainWindow
         command.Execute(null);
     }
 
+    static readonly Version NextVersion=new(UpdatePackage.Current.Major,UpdatePackage.Current.Minor,UpdatePackage.Current.Build+1);
+
     sealed class UpdateFeed : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken token)
@@ -37,7 +39,7 @@ public partial class MainWindow
                 throw new InvalidOperationException("启动检查不应调用 API 或下载程序");
             var xml=$"""
                 <feed xmlns="http://www.w3.org/2005/Atom"><entry>
-                <link href="{UpdatePackage.Releases}/tag/v0.9.7"/>
+                <link href="{UpdatePackage.Releases}/tag/v{NextVersion}"/>
                 <content>SHA-256 &lt;code&gt;{new string('a',64)}&lt;/code&gt;</content>
                 </entry></feed>
                 """;
@@ -136,11 +138,19 @@ public partial class MainWindow
                 throw new InvalidOperationException($"闭环失败，在线 {Master.Online}，连接数 {Slave.Clients}，{Master.Hint.Text}");
             using (var http=new HttpClient(new UpdateFeed()))
             {
+                VersionButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                if (!VersionPanel.IsVisible || RunPath.Text!=Environment.ProcessPath ||
+                    !RunDetails.Text.Contains($"v{UpdatePackage.Current} ") || !RunDetails.Text.Contains("启动时间"))
+                    throw new InvalidOperationException("程序版本或运行路径显示错误");
+                Capture("version");
+                VersionButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                if (VersionPanel.IsVisible) throw new InvalidOperationException("版本信息未收起");
                 long received=rx;
                 await CheckInBackground(http,CancellationToken.None);
                 await Task.Delay(1200);
                 if (!Master.Running || rx<=received || !LaterButton.IsVisible || stagedUpdate!=null ||
-                    !Equals(UpdateButton.Content,"新版 v0.9.7")) throw new InvalidOperationException("更新提示影响轮询");
+                    !Equals(UpdateButton.Content,$"新版 v{NextVersion}")) throw new InvalidOperationException("更新提示影响轮询");
                 Capture("update-notice");
                 LaterButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 if (LaterButton.IsVisible || !Master.Running || offeredUpdate!=null)
