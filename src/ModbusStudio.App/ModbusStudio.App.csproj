@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <UseWPF>true</UseWPF>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(Configuration)' == 'Debug'">
+    <Compile Include="../../tests/ModbusStudio.Integration.Tests/LoopLine.cs" Link="Smoke/LoopLine.cs"/>
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/ModbusStudio.Communication/ModbusStudio.Communication.csproj" />
+    <ProjectReference Include="../../src/ModbusStudio.Infrastructure/ModbusStudio.Infrastructure.csproj" />
+    <PackageReference Include="Dirkster.AvalonDock.Themes.VS2013" />
+    <PackageReference Include="Dirkster.AvalonDock" />
+    <PackageReference Include="Dirkster.AvalonDock.Serializer.Xml" />
+
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+  </ItemGroup>
+</Project>

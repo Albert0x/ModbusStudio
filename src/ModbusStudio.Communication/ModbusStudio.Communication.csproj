@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <PackageReference Include="System.IO.Ports" />
+    <ProjectReference Include="../../src/ModbusStudio.Core/ModbusStudio.Core.csproj" />
+
+  </ItemGroup>
+</Project>

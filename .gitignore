@@ -1,0 +1,14 @@
+.tools/
+bin/
+obj/
+.vs/
+artifacts/
+*.user
+*.log
+.venv/
+/HANDOFF.md
+.env
+.env.*
+*.pfx
+*.pem
+*.key

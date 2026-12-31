@@ -1,0 +1,167 @@
+<UserControl x:Class="ModbusStudio.App.StationView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Background="{DynamicResource Base}" Foreground="{DynamicResource Ink}">
+ <UserControl.Resources>
+  <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+   <Setter Property="Padding" Value="6,5"/>
+   <Setter Property="Margin" Value="0,0,5,0"/>
+  </Style>
+  <Style TargetType="ComboBox">
+   <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+   <Setter Property="Template">
+    <Setter.Value>
+     <ControlTemplate TargetType="ComboBox">
+      <Grid>
+       <ToggleButton x:Name="Drop" Focusable="False" ClickMode="Press" IsChecked="{Binding IsDropDownOpen,RelativeSource={RelativeSource TemplatedParent},Mode=TwoWay}">
+        <ToggleButton.Template>
+         <ControlTemplate TargetType="ToggleButton">
+          <Border Background="{DynamicResource Field}" BorderBrush="{DynamicResource Rule}" BorderThickness="1" CornerRadius="2">
+           <Path HorizontalAlignment="Right" VerticalAlignment="Center" Stroke="{DynamicResource Muted}" Margin="0,0,7,0" Data="M0,0 L4,4 8,0"/>
+          </Border>
+         </ControlTemplate>
+        </ToggleButton.Template>
+       </ToggleButton>
+       <ContentPresenter x:Name="Label" IsHitTestVisible="False" Margin="7,0,20,0" VerticalAlignment="Center" Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"/>
+       <TextBox x:Name="PART_EditableTextBox" Visibility="Hidden" Padding="0" BorderThickness="0" Margin="6,1,21,1" VerticalContentAlignment="Center" Background="Transparent"/>
+       <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" AllowsTransparency="True" Focusable="False">
+        <Border Background="{DynamicResource PanelBg}" BorderBrush="{DynamicResource Rule}" BorderThickness="1" MinWidth="{Binding ActualWidth,ElementName=Drop}">
+         <ScrollViewer MaxHeight="240"><ItemsPresenter/></ScrollViewer>
+        </Border>
+       </Popup>
+      </Grid>
+      <ControlTemplate.Triggers>
+       <Trigger Property="IsEditable" Value="True">
+        <Setter TargetName="Label" Property="Visibility" Value="Hidden"/>
+        <Setter TargetName="PART_EditableTextBox" Property="Visibility" Value="Visible"/>
+       </Trigger>
+       <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".76"/></Trigger>
+      </ControlTemplate.Triggers>
+     </ControlTemplate>
+    </Setter.Value>
+   </Setter>
+  </Style>
+  <Style TargetType="ComboBoxItem">
+   <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+   <Setter Property="Template">
+    <Setter.Value>
+     <ControlTemplate TargetType="ComboBoxItem">
+      <Border x:Name="Item" Padding="7,5" Background="Transparent"><ContentPresenter/></Border>
+      <ControlTemplate.Triggers>
+       <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Item" Property="Background" Value="#126BC4"/><Setter Property="Foreground" Value="White"/></Trigger>
+      </ControlTemplate.Triggers>
+     </ControlTemplate>
+    </Setter.Value>
+   </Setter>
+  </Style>
+ </UserControl.Resources>
+ <DockPanel Margin="10,8,10,6">
+  <ScrollViewer DockPanel.Dock="Top" x:Name="Tools" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+  <StackPanel>
+  <WrapPanel Margin="0,0,0,6">
+   <Button x:Name="Toggle" Background="#126BC4" Foreground="White"/>
+   <Button x:Name="Poll" Content="暂停轮询" ToolTip="暂停 / 继续轮询  F6"/>
+   <Button x:Name="Once" Content="单次读取" ToolTip="单次读取  F5"/>
+   <TextBlock x:Name="State" Foreground="{DynamicResource Muted}" Text="●  离线" Margin="4,0"/>
+  </WrapPanel>
+  <DockPanel x:Name="ConnectionBar" Margin="0,0,0,6" Visibility="Collapsed">
+   <Button DockPanel.Dock="Right" x:Name="Details" Content="参数 ▾" Click="ShowParameters" Padding="7,3"/>
+   <TextBlock x:Name="ConnectionText" Foreground="{DynamicResource Blue}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}"/>
+  </DockPanel>
+  <StackPanel x:Name="Parameters">
+  <WrapPanel Margin="0,0,0,5">
+   <TextBlock x:Name="SourceLabel" Margin="0,0,8,0" Foreground="{DynamicResource Blue}" Visibility="Collapsed"/>
+   <ComboBox x:Name="Mode" Width="80" Height="26" Margin="0,0,8,0" SelectedIndex="0" ToolTip="通信协议" VerticalContentAlignment="Center">
+    <ComboBoxItem Content="TCP"/><ComboBoxItem Content="RTU"/>
+   </ComboBox>
+  </WrapPanel>
+  <WrapPanel x:Name="SerialFields" DockPanel.Dock="Top" Visibility="Collapsed" Margin="0,0,0,9">
+   <StackPanel><TextBlock Text="串口"/><ComboBox x:Name="Com" Width="102" Height="27" Margin="0,5,9,0" VerticalContentAlignment="Center" IsEditable="True" IsTextSearchEnabled="False"/></StackPanel>
+   <Button Content="刷新" Click="RefreshPorts" VerticalAlignment="Bottom" ToolTip="重新枚举串口"/>
+   <StackPanel><TextBlock Text="波特率"/><ComboBox x:Name="Baud" Width="86" Height="27" Margin="0,5,9,0" VerticalContentAlignment="Center" IsEditable="True" IsTextSearchEnabled="False"/></StackPanel>
+   <StackPanel><TextBlock Text="校验"/><ComboBox x:Name="Check" Width="84" Height="27" Margin="0,5,9,0" VerticalContentAlignment="Center" /></StackPanel>
+   <StackPanel><TextBlock Text="停止位"/><ComboBox x:Name="StopBitsBox" Width="65" Height="27" Margin="0,5,9,0" VerticalContentAlignment="Center" /></StackPanel>
+  </WrapPanel>
+  <WrapPanel x:Name="Fields" DockPanel.Dock="Top" TextElement.Foreground="{DynamicResource Muted}">
+   <StackPanel Margin="0,0,0,9" x:Name="HostBox"><TextBlock Text="IP 地址"/><TextBox Width="120" x:Name="Host" Text="127.0.0.1"/></StackPanel>
+   <StackPanel Margin="0,0,0,9" x:Name="PortBox"><TextBlock Text="端口"/><TextBox Width="65" x:Name="Port" Text="1502"/></StackPanel>
+   <StackPanel Margin="0,0,0,9" x:Name="UnitBox"><TextBlock Text="站号"/><TextBox Width="53" x:Name="Unit" Text="1"/></StackPanel>
+   <StackPanel Margin="0,0,0,9" x:Name="StartBox"><TextBlock Text="起始地址"/><TextBox Width="74" x:Name="Start" Text="0"/></StackPanel>
+   <StackPanel Margin="0,0,0,9" x:Name="CountBox"><TextBlock Text="数量"/><TextBox Width="53" x:Name="Count" Text="10"/></StackPanel>
+   <StackPanel Margin="0,0,0,9" x:Name="PeriodBox"><TextBlock Text="周期 ms"/><TextBox Width="76" x:Name="Period" Text="1000"/></StackPanel>
+  </WrapPanel>
+  </StackPanel>
+  <WrapPanel Margin="0,0,0,6">
+   <ComboBox x:Name="Function" Width="132" Height="28" Margin="0,0,10,0" ToolTip="选择读取功能码和数据区"/>
+   <Button x:Name="Edit"/>
+   <Button x:Name="Batch" ToolTip="从选中行开始连续写入，可粘贴一列数值"/>
+   <TextBlock x:Name="Summary" Foreground="{DynamicResource Muted}"/>
+  </WrapPanel>
+  <WrapPanel x:Name="Formats" Margin="0,0,0,6">
+   <StackPanel Orientation="Horizontal"><TextBlock x:Name="TypeLabel" Text="类型 "/><ComboBox x:Name="DataType" Width="83" Height="27" Margin="0,0,7,0" ToolTip="数据类型"/></StackPanel>
+   <StackPanel Orientation="Horizontal"><TextBlock Text="字节序 "/><ComboBox x:Name="ByteOrder" Width="96" Height="27" Margin="0,0,7,0" ToolTip="A 为最高有效字节，按寄存器地址升序排列"/></StackPanel>
+   <StackPanel Orientation="Horizontal"><TextBlock Text="倍率 "/><TextBox x:Name="Factor" Width="52" Margin="0" ToolTip="工程值 = 原值 × 倍率，写入时自动反算"/></StackPanel>
+  </WrapPanel>
+  <WrapPanel Margin="0,0,0,6">
+   <Button x:Name="Locate" Content="定位" Click="ShowAddress" ToolTip="定位偏移地址  Ctrl+G"/>
+   <Button x:Name="PointButton" Content="编辑点位" Click="EditPoint"/>
+   <Button x:Name="TrendButton" Content="实时趋势" Click="ShowTrend" ToolTip="在线时选中 1–6 行，打开趋势和历史记录"/>
+   <Button x:Name="CustomButton" Content="自定义发送" Click="CustomSend" ToolTip="通过本标签的连接发送单次十六进制 PDU"/>
+   <Button Content="更多 ▾" Click="MoreActions">
+    <Button.ContextMenu>
+     <ContextMenu>
+      <MenuItem Header="导入点表" Click="ImportSheet"/>
+      <MenuItem Header="导出点表" Click="ExportSheet"/>
+      <MenuItem Header="保存设备模板" Click="SaveTemplate"/>
+      <Separator/>
+      <MenuItem Header="历史回放" Click="OpenHistory"/>
+     </ContextMenu>
+    </Button.ContextMenu>
+   </Button>
+  </WrapPanel>
+  </StackPanel>
+  </ScrollViewer>
+  <TextBlock DockPanel.Dock="Bottom" x:Name="Hint" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}" Margin="0,5,0,0"/>
+  <WrapPanel DockPanel.Dock="Top" x:Name="JumpBar" Visibility="Collapsed" Margin="0,0,0,5">
+   <TextBlock Text="偏移地址  "/><TextBox x:Name="AddressInput" Width="69" Margin="0,0,6,0"/>
+   <Button x:Name="Go" Content="前往" Click="GoAddress"/><Button Content="关闭" Click="CloseAddress"/>
+   <TextBlock x:Name="AddressHint" Foreground="{DynamicResource Muted}"/>
+  </WrapPanel>
+  <DataGrid x:Name="Table" HeadersVisibility="Column" IsReadOnly="True" AutoGenerateColumns="False" CanUserReorderColumns="False" CanUserSortColumns="False" SelectionMode="Extended" BorderThickness="0" RowHeight="28" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="{DynamicResource Rule}" RowBackground="{DynamicResource Base}" AlternatingRowBackground="{DynamicResource Alternate}" Background="{DynamicResource Base}" Foreground="{DynamicResource Ink}" FontFamily="Consolas,Microsoft YaHei UI" FontSize="14">
+   <DataGrid.Resources>
+    <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
+     <Setter Property="Padding" Value="4,7"/>
+    </Style>
+    <Style TargetType="DataGridCell">
+     <Setter Property="ToolTip" Value="{Binding RelativeSource={RelativeSource Self},Path=Content.Text}"/>
+    </Style>
+    <SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightBrushKey}" Color="#255B90"/>
+    <SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightTextBrushKey}" Color="White"/>
+   </DataGrid.Resources>
+   <DataGrid.Columns>
+    <DataGridTextColumn Header="偏移地址" Binding="{Binding Address, StringFormat=D5}" Width="*"/>
+    <DataGridTextColumn Header="工程值" Binding="{Binding Engineering}" Width="1.5*" MinWidth="118"/>
+    <DataGridTextColumn Header="原值" Binding="{Binding Raw}" Width="1.3*" MinWidth="94"/>
+    <DataGridTextColumn Header="寄存器 HEX" Binding="{Binding Hex}" Width="1.7*" MinWidth="134"/>
+    <DataGridTextColumn Header="点位格式" Binding="{Binding Description}" Width="SizeToCells" MinWidth="156"/>
+    <DataGridTextColumn Header="名称" Binding="{Binding Slot.Point.Name}" MinWidth="86" Width="SizeToCells" MaxWidth="190"/>
+    <DataGridTextColumn Header="单位" Binding="{Binding Slot.Point.UnitLabel}" MinWidth="54" Width="SizeToCells" MaxWidth="100"/>
+    <DataGridTextColumn Header="描述" Binding="{Binding Slot.Point.Description}" MinWidth="140" Width="SizeToCells" MaxWidth="330"/>
+    <DataGridTextColumn Header="报警 · 下限 / 上限" Binding="{Binding AlarmText}" Width="SizeToCells" MinWidth="210" MaxWidth="390">
+     <DataGridTextColumn.ElementStyle>
+      <Style TargetType="TextBlock">
+       <Setter Property="VerticalAlignment" Value="Center"/>
+       <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+       <Style.Triggers>
+        <DataTrigger Binding="{Binding AlarmActive}" Value="True">
+         <Setter Property="Foreground" Value="{DynamicResource Red}"/>
+         <Setter Property="FontWeight" Value="Bold"/>
+        </DataTrigger>
+        <DataTrigger Binding="{Binding IsSelected,RelativeSource={RelativeSource AncestorType=DataGridRow}}" Value="True">
+         <Setter Property="Foreground" Value="White"/>
+        </DataTrigger>
+       </Style.Triggers>
+      </Style>
+     </DataGridTextColumn.ElementStyle>
+    </DataGridTextColumn>
+   </DataGrid.Columns>
+  </DataGrid>
+ </DockPanel>
+</UserControl>

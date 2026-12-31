@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <PackageReference Include="NModbus" />
+    <ProjectReference Include="../../src/ModbusStudio.Communication/ModbusStudio.Communication.csproj" />
+    <ProjectReference Include="../../src/ModbusStudio.Infrastructure/ModbusStudio.Infrastructure.csproj" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+</Project>
