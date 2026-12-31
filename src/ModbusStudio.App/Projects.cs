@@ -24,7 +24,7 @@ public partial class MainWindow
         baseline=JsonSerializer.Serialize(SavePages());
         ProjectLabel.Text=path==null ? "本地工作区" : Path.GetFileName(path);
         ProjectLabel.ToolTip=path;
-        Title="Modbus Studio · "+ProjectLabel.Text;
+        Title=$"Modbus Studio v{UpdatePackage.Current} · {ProjectLabel.Text}";
     }
 
     void ProjectMenu(object sender,RoutedEventArgs e)

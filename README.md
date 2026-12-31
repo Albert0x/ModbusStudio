@@ -1,20 +1,24 @@
 # Modbus Studio
 
-**[下载 GitHub 最新预发布版 v0.9.4（Windows x64 · ZIP）](https://github.com/Albert0x/ModbusStudio/releases/download/v0.9.4/ModbusStudio-v0.9.4-win-x64.zip)** · [预发布说明](https://github.com/Albert0x/ModbusStudio/releases/tag/v0.9.4) · [所有版本](https://github.com/Albert0x/ModbusStudio/releases)
+**[下载 GitHub 最新预发布版 v0.9.5（Windows x64 · ZIP）](https://github.com/Albert0x/ModbusStudio/releases/download/v0.9.5/ModbusStudio-v0.9.5-win-x64.zip)** · [预发布说明](https://github.com/Albert0x/ModbusStudio/releases/tag/v0.9.5) · [所有版本](https://github.com/Albert0x/ModbusStudio/releases)
 
 Modbus Studio 将 Modbus TCP / RTU 主站和模拟从站集成在同一个工作台中。可以连接现场设备，也可以在一台电脑上模拟通信，无需外接硬件。
 
 ## 快速上手
 
 1. **启动程序**。完整解压上方的 ZIP 文件，双击 `ModbusStudio.App.exe`。无需另装 .NET。
-2. **本机连接**。v0.9.4 首次启动只打开主站。点击顶部「从站」创建或打开模拟从站。两侧保留默认的 Modbus TCP 设置（`127.0.0.1`、端口 `1502`、站号 `1`）。先在从站点击「启动监听」，再切到主站标签点击「连接」。
+2. **本机连接**。首次启动只打开主站。点击顶部「从站」创建或打开模拟从站。两侧保留默认的 Modbus TCP 设置（`127.0.0.1`、端口 `1502`、站号 `1`）。先在从站点击「启动监听」，再切到主站标签点击「连接」。
 3. **验证通信**。双击模拟从站地址 `00000` 的值，将它改为 `2205`。下一轮轮询时，主站同一地址应显示 `2205`（十六进制 `0x089D`）。
 
 按 `Ctrl+O` 打开解压目录中的示例项目 `examples/demo.mbproj`，即可按示例测试[点位报警](#点位报警和事件日志)和[实时趋势](#实时趋势历史记录与回放)。
 
 ## 在线更新
 
-**从 v0.9.3 或更早版本升级**　先退出旧程序，下载本页顶部的 v0.9.4 ZIP 并解压到有写入权限的独立目录，运行 `ModbusStudio.App.exe`。旧版本没有检查更新入口。工作区配置保存在本机用户目录中。
+**从 v0.9.4 升到 v0.9.5**　使用已发布的 v0.9.4，先保存项目并停止通信，点击「检查更新」，确认目标为 v0.9.5。下载后等待自动重启。右下角应显示 **v0.9.5**，悬停可查看程序路径。确认原布局已恢复、连接保持离线，再手动连接设备。
+
+v0.9.5 增加下载量显示和校验阶段提示，区分网络限制、程序包缺失和目录权限问题。这些提示从下一次使用 v0.9.5 更新时生效。
+
+**从 v0.9.3 或更早版本升级**　先退出旧程序，下载本页顶部的 ZIP 并解压到有写入权限的独立目录，运行 `ModbusStudio.App.exe`。旧版本没有检查更新入口。工作区配置保存在本机用户目录中。
 
 **从 v0.9.4 开始**　点击顶部「检查更新」，手动查询本仓库的 Windows x64 版本，包含公开预发布版。启动时不会主动联网。
 
@@ -42,7 +46,7 @@ Modbus Studio 将 Modbus TCP / RTU 主站和模拟从站集成在同一个工作
 - 停止子任务时，尚在排队的请求会取消。已经发出的请求仍会占用连接直到收到响应或超时，停止的任务不再刷新读数。停止任务无法撤销已发出的写入。
 - 点击左侧名称定位标签，点「⋯」重命名或移除配置。移除主站前先移除其子任务。工作区至少保留一个连接配置。
 
-### v0.9.4 工作区
+### 工作区布局
 
 - **新建与切换**　新建项目只创建一个主站。顶部「主站」「从站」打开已有的同类连接，没有时自动创建。左侧「＋ 主站」「＋ 从站」始终新建连接。
 - **分屏**　同组有两个及以上标签时，右键点击要移出的标签，选择「向右拆分」或「向下拆分」。拖动分隔条调整大小，也可以拖动标签重新停靠。使用「视图 → 合并所有标签组」回到单组。
@@ -176,7 +180,7 @@ TCP 与 RTU 采用相同的操作方式。功能码以十六进制显示，0F �
 
 定位只改变行选择，不改变读取范围，不发送写入指令。
 
-拖动面板标题可调整停靠位置。v0.9.4 中按 Ctrl+B、Ctrl+J 分别显示或隐藏资源管理器和通信监控。左下角切换主题。连接参数、主题、布局和按日滚动的运行日志保存在 `%LOCALAPPDATA%/ModbusStudio`。原始报文仅保留在界面，报文和事件各保留最近 1500 行，暂停显示时仍通信，积压超过 2000 条会丢弃最早记录。TX/RX 汇总全部标签，ERR 表示工作台报告的错误次数。
+拖动面板标题可调整停靠位置。按 Ctrl+B、Ctrl+J 分别显示或隐藏资源管理器和通信监控。左下角切换主题。连接参数、主题、布局和按日滚动的运行日志保存在 `%LOCALAPPDATA%/ModbusStudio`。原始报文仅保留在界面，报文和事件各保留最近 1500 行，暂停显示时仍通信，积压超过 2000 条会丢弃最早记录。TX/RX 汇总全部标签，ERR 表示工作台报告的错误次数。
 
 ## 开发
 
@@ -186,9 +190,9 @@ TCP 与 RTU 采用相同的操作方式。功能码以十六进制显示，0F �
 .tools/sdk/dotnet.exe restore --packages "$PWD/.tools/packages" -r win-x64
 .tools/sdk/dotnet.exe test --no-restore -r win-x64
 .tools/sdk/dotnet.exe run --project src/ModbusStudio.App -r win-x64 --no-restore -- --smoke
-.tools/sdk/dotnet.exe publish src/ModbusStudio.App -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -o artifacts/v0.9.4
+.tools/sdk/dotnet.exe publish src/ModbusStudio.App -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -o artifacts/v0.9.5
 ```
 
-Debug 专用的 `--smoke` 在 TCP 回环临时端口和内存模拟串口执行界面测试，结果与截图写入 `artifacts/smoke-0.9.4`。Release 不包含测试入口。NModbus 仅用于独立互操作测试，生产代码在 Communication 层处理 MBAP、RTU 分帧、CRC 和原始帧，Core 处理寄存器与 PDU。
+Debug 专用的 `--smoke` 在 TCP 回环临时端口和内存模拟串口执行界面测试，结果与截图写入 `artifacts/smoke-0.9.5`。Release 不包含测试入口。NModbus 仅用于独立互操作测试，生产代码在 Communication 层处理 MBAP、RTU 分帧、CRC 和原始帧，Core 处理寄存器与 PDU。
 
 正式上架前沿用 0.x.y 版本号，0.9.x 之后的功能版可使用 0.10.0、0.11.0。

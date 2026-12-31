@@ -32,12 +32,14 @@ public sealed record UpdatePackage(Version Version, Uri Url, long Size, string D
     public static UpdatePackage? Latest(JsonElement releases,Version current)
     {
         UpdatePackage? latest=null;
+        Version newest=current;
         foreach (var release in releases.EnumerateArray())
         {
             if (release.GetProperty("draft").GetBoolean()) continue;
             string? tag=release.GetProperty("tag_name").GetString();
             if (tag==null || !tag.StartsWith('v') || !Version.TryParse(tag.AsSpan(1),out var version) ||
                 version.Revision>=0 || version.Build<0 || tag!="v"+version || version<=(latest?.Version ?? current)) continue;
+            if (version>newest) newest=version;
             string name=$"ModbusStudio-{tag}-win-x64.zip";
             var url=new Uri($"https://github.com/{Repo}/releases/download/{tag}/{name}");
             foreach (var asset in release.GetProperty("assets").EnumerateArray())
@@ -51,10 +53,12 @@ public sealed record UpdatePackage(Version Version, Uri Url, long Size, string D
                 latest=new(version,url,size,hash[7..]);
             }
         }
+        if (newest>(latest?.Version ?? current))
+            throw new InvalidDataException($"发现 v{newest}，Windows x64 程序包尚不可用，请稍后再试。");
         return latest;
     }
 
-    public async Task Download(HttpClient client,Stream output,IProgress<int> progress,CancellationToken token)
+    public async Task Download(HttpClient client,Stream output,IProgress<long> progress,CancellationToken token)
     {
         using var request=Request(Url);
         using var response=await client.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,token);
@@ -72,7 +76,9 @@ public sealed record UpdatePackage(Version Version, Uri Url, long Size, string D
             hash.AppendData(buffer,0,count);
             await output.WriteAsync(buffer.AsMemory(0,count),token);
             int percent=(int)(100*received/Size);
-            if (last!=percent) progress.Report(last=percent);
+            if (last==percent) continue;
+            last=percent;
+            progress.Report(received);
         }
         if (received!=Size || !Convert.ToHexString(hash.GetHashAndReset()).Equals(Digest,StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("更新包不完整或 SHA-256 校验失败。");

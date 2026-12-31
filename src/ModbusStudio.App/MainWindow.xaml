@@ -48,7 +48,7 @@
    <TextBlock x:Name="ProjectLabel" Text="本地工作区" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis" Margin="12,0" HorizontalAlignment="Center"/>
   </DockPanel>
   <DockPanel DockPanel.Dock="Bottom" Background="#1264AE" Height="27" TextElement.Foreground="White">
-   <TextBlock DockPanel.Dock="Right" Text="Modbus Studio      v0.9.4" Margin="15,0"/>
+   <TextBlock DockPanel.Dock="Right" x:Name="VersionLabel" FontWeight="SemiBold" Margin="15,0"/>
    <TextBlock DockPanel.Dock="Right" x:Name="JournalWarning" Background="#A62632" Margin="6,0"/>
    <TextBlock x:Name="Status" Margin="15,0" TextTrimming="CharacterEllipsis"/>
   </DockPanel>

@@ -29,6 +29,20 @@ public class UpdateTests
         Assert.Throws<InvalidDataException>(()=>Parse(Release("0.9.5").Replace("sha256:","md5:")));
     }
 
+    [Fact]
+    public void MissingWindowsPackageIsNotUpToDate()
+    {
+        string missing=Release("0.9.6").Replace("win-x64","win-arm64");
+        Assert.Throws<InvalidDataException>(()=>Parse(missing+","+Release("0.9.5")));
+        Assert.Equal(new Version(0,9,7),Parse(missing+","+Release("0.9.7"))!.Version);
+    }
+
+    sealed class Transfer : IProgress<long>
+    {
+        public long Bytes {get;private set;}
+        public void Report(long value) => Bytes=value;
+    }
+
     sealed class Reply(byte[] bytes):HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken token)
@@ -43,7 +57,9 @@ public class UpdateTests
         {
             using var http=new HttpClient(new Reply(bytes));
             using var output=new MemoryStream();
-            await update.Download(http,output,new Progress<int>(),token);
+            var transfer=new Transfer();
+            await update.Download(http,output,transfer,token);
+            Assert.Equal(update.Size,transfer.Bytes);
             Assert.Equal(Payload,output.ToArray());
         }
         await Download(Payload);

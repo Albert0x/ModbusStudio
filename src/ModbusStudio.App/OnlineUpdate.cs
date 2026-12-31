@@ -39,7 +39,7 @@ public partial class MainWindow
             {
                 var package=await UpdatePackage.Check(client,cancel.Token);
                 cancel.Token.ThrowIfCancellationRequested();
-                if (package==null) { status.Text="当前已是最新可用版本。"; return; }
+                if (package==null) { status.Text=$"当前 v{UpdatePackage.Current} 已是最新可用版本。\n程序位置：{program}"; return; }
                 if (views.Values.Any(v=>v.Occupied))
                 {
                     status.Text=$"发现 v{package.Version}。请先断开所有主站、停止从站监听，再检查更新。";
@@ -58,12 +58,18 @@ public partial class MainWindow
                 cancel.CancelAfter(TimeSpan.FromMinutes(15));
                 status.Text="正在下载…";
                 bar.IsIndeterminate=false;
-                var progress=new Progress<int>(p=>{bar.Value=p; status.Text=$"正在下载 v{package.Version}  ·  {p}%";});
+                var progress=new Progress<long>(bytes=>{
+                    if (!busy || pending!=null || cancel.IsCancellationRequested) return;
+                    bar.Value=100d*bytes/package.Size;
+                    status.Text=$"正在下载 v{package.Version}  ·  {Math.Floor(bar.Value)}%\n{bytes/1048576d:F1} / {package.Size/1048576d:F1} MiB";
+                });
                 string prefix=program+"."+Guid.NewGuid().ToString("N");
                 await using var zip=new FileStream(prefix+".zip",FileMode.CreateNew,FileAccess.ReadWrite,FileShare.None,
                     81920,FileOptions.Asynchronous|FileOptions.DeleteOnClose);
                 await package.Download(client,zip,progress,cancel.Token);
                 pending=prefix+".new.exe";
+                bar.Value=100;
+                status.Text="SHA-256 校验通过，正在核对程序名称和版本…";
                 await Task.Run(()=>package.Stage(zip,pending),cancel.Token);
                 cancel.Token.ThrowIfCancellationRequested();
                 stagedUpdate=pending;
@@ -77,7 +83,15 @@ public partial class MainWindow
             }
             catch (Exception ex)
             {
-                status.Text="更新失败，请检查 GitHub 网络连接和程序目录写入权限。\n"+ex.Message;
+                status.Text=ex switch
+                {
+                    InvalidDataException => ex.Message,
+                    UnauthorizedAccessException => "程序目录不可写，请将完整程序包解压到当前用户可写的目录再试。",
+                    HttpRequestException {StatusCode:System.Net.HttpStatusCode.TooManyRequests or System.Net.HttpStatusCode.Forbidden}
+                        => "GitHub 限制了本次请求，请稍后重试或检查网络访问权限。",
+                    HttpRequestException => "无法从 GitHub 获取更新，请检查网络后重试。\n"+ex.Message,
+                    _ => "更新失败。\n"+ex.Message
+                };
                 Error(status.Text);
             }
             finally

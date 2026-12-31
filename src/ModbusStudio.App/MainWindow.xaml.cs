@@ -57,6 +57,8 @@ public partial class MainWindow : Window
         light = saved?.Light ?? false;
         Palette();
         InitializeComponent();
+        VersionLabel.Text=$"Modbus Studio   v{UpdatePackage.Current}";
+        VersionLabel.ToolTip=Environment.ProcessPath;
         LoadPages(saved);
         SetProject(path);
         localWorkspace = project == null;
@@ -66,7 +68,7 @@ public partial class MainWindow : Window
         {
             try { if (project == null && File.Exists(storage.Layout)) Restore(File.ReadAllBytes(storage.Layout)); }
             catch (Exception ex) { Error("恢复布局失败 · " + ex.Message); Restore(initial); }
-            Info("工作台就绪 · 选择连接或新建主站、从站");
+            Info($"Modbus Studio v{UpdatePackage.Current} 已启动 · 工作区离线");
         };
         ShowLog(packets);
         timer.Tick += (_,_) => Flush();

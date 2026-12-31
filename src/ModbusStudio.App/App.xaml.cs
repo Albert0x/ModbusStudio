@@ -17,7 +17,7 @@ public partial class App : Application
 #if DEBUG
         if (e.Args.Contains("--smoke"))
         {
-            folder = System.IO.Path.GetFullPath("artifacts/smoke-0.9.4");
+            folder = System.IO.Path.GetFullPath($"artifacts/smoke-{UpdatePackage.Current}");
             if (e.Args.Contains("--fresh")) folder=System.IO.Path.Combine(folder,Guid.NewGuid().ToString("N"));
             var pair = LoopLine.Pair();
             open = options =>
