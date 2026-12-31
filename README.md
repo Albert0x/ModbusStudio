@@ -1,8 +1,10 @@
 # Modbus Studio
 
-**[下载 v0.9.8 安装版（Windows x64 · MSI）](https://github.com/Albert0x/ModbusStudio/releases/download/v0.9.8/ModbusStudio-v0.9.8-win-x64.msi)** · [便携版 ZIP](https://github.com/Albert0x/ModbusStudio/releases/download/v0.9.8/ModbusStudio-v0.9.8-win-x64.zip) · [预发布说明](https://github.com/Albert0x/ModbusStudio/releases/tag/v0.9.8) · [所有版本](https://github.com/Albert0x/ModbusStudio/releases)
+**[下载 v0.9.9 安装版（Windows x64 · MSI）](https://github.com/Albert0x/ModbusStudio/releases/download/v0.9.9/ModbusStudio-v0.9.9-win-x64.msi)** · [便携版 ZIP](https://github.com/Albert0x/ModbusStudio/releases/download/v0.9.9/ModbusStudio-v0.9.9-win-x64.zip) · [预发布说明](https://github.com/Albert0x/ModbusStudio/releases/tag/v0.9.9) · [所有版本](https://github.com/Albert0x/ModbusStudio/releases)
 
 Modbus Studio 将 Modbus TCP / RTU 主站和模拟从站集成在同一个工作台中。可以连接现场设备，也可以在一台电脑上模拟通信，无需外接硬件。
+
+**v0.9.9 新增独立写入地址**　主站可读地址 `0`、写地址 `4000`。单写和批量写都支持临时改址，原轮询范围保持不变。请先在模拟从站上测试。
 
 ## 安装与启动
 
@@ -12,7 +14,7 @@ Modbus Studio 将 Modbus TCP / RTU 主站和模拟从站集成在同一个工作
 
 ## 快速上手
 
-1. **核对版本**。启动后点击右下角版本号，确认运行的是 v0.9.8。可点「打开程序目录」查看示例项目。
+1. **核对版本**。启动后点击右下角版本号，确认运行的是 v0.9.9。可点「打开程序目录」查看示例项目。
 2. **本机连接**。首次启动只打开主站。点击顶部「从站」创建或打开模拟从站。两侧保留默认的 Modbus TCP 设置（`127.0.0.1`、端口 `1502`、站号 `1`）。先在从站点击「启动监听」，再切到主站标签点击「连接」。
 3. **验证通信**。双击模拟从站地址 `00000` 的值，将它改为 `2205`。下一轮轮询时，主站同一地址应显示 `2205`（十六进制 `0x089D`）。
 
@@ -20,7 +22,14 @@ Modbus Studio 将 Modbus TCP / RTU 主站和模拟从站集成在同一个工作
 
 ## 在线更新
 
-**从 v0.9.7 升级**　顶部出现「新版 v0.9.8」后，按下方步骤确认下载。重启后查看右下角版本和运行路径，核对布局和点位后再连接。此次下载仍由 v0.9.7 执行，若中断可重试或使用页首安装包。
+### 从 v0.9.8 验证断点续传
+
+1. 保存项目，断开主站，停止从站监听，关闭其他实例。启动 v0.9.8，点击顶部「新版 v0.9.9」或「检查更新」，确认下载。
+2. 等已接收量达到几 MiB 后记下进度，点击「取消」。无需断开电脑网络。
+3. 再次点击新版提示或「检查更新」，确认下载同一版本。服务器支持续传时，已接收量应从上次保留的字节数继续增长。
+4. 下载完成后等待校验和重启。点击右下角版本号，确认显示 v0.9.9、路径不变。确认布局和点位后再连接。若仍是 v0.9.8，请核对打开的程序目录。
+
+### 更新机制
 
 **v0.9.8 开始支持续传**　下载后续版本时，进度条按实际字节计算百分比。服务器未提供总长度时只显示已接收量。连续 30 秒未收到数据、连接中断或服务器暂时不可用时，最多自动重试 3 次。取消或重试耗尽后，重新检查并确认下载同一包即可继续。临时文件按版本和摘要保存在 `%LOCALAPPDATA%\ModbusStudio\Updates`。服务器不支持续传时会重新下载，校验失败不会安装。
 
@@ -141,8 +150,9 @@ TCP 与 RTU 采用相同的操作方式。功能码以十六进制显示，0F �
 
 1. 设置起始地址及数量，连接后自动读取整个范围。两侧可在线切换数据区。若当前数量超过目标区上限，先断开并调小数量。
 2. 从站可本地修改四个区的模拟值。外部主站仅可写线圈和保持寄存器。
-3. 选中起始行，点「批量写」，按连续地址粘贴一列十进制值，也可用空格或逗号分隔。线圈用 0 或 1，寄存器输入工程值，默认范围 0–65535。Shift 选中连续多行后，输入项数必须等于选中行数。禁止跳行、超出当前显示范围或跨越地址 65535。
-4. 主站先刷新当前值，弹窗逐项预览地址与新旧值。确认后发送单个写请求，不自动拆包。随后重新读取并比对，遇到不一致时检查设备状态和运行日志。预览后设备值仍可能变化。
+3. 选中起始行，点「批量写」，按连续地址粘贴一列十进制值，也可用空格或逗号分隔。线圈用 0 或 1，寄存器输入工程值，默认范围 0–65535。Shift 选中连续多行后，输入项数必须等于选中行数。源数据行必须连续且位于当前显示范围，目标结束地址不能超过 65535。
+4. 主站先刷新当前读取范围，确认后发送单个写请求，不自动拆包。**从 v0.9.9 起**，双击主站行或选择批量写，可单独修改「写入地址」。例如轮询地址 0，写入地址填十进制 `4000`，写入值填 `1`。核对按钮上的功能码和地址后确认。沿用读取行的类型、字节序和倍率，批量地址连续递增。改址仅本次生效，下一次默认使用选中行地址。
+   写入后仍读取原范围。完整目标在范围内时按实际写入地址核对，否则仅提示设备已响应、未核实写入值。请按设备手册确认写入地址和数据格式。
 5. 示例：双方选择「01 线圈」，数量 10，从地址 0 批量写入 `1,0,1,1,0,1,0,0,1,0`。监控中应出现 FC0F 及 FC01 回读。切回保持寄存器可验证同一地址的数值互不影响。
 
 ## 串口与 Modbus RTU
@@ -196,13 +206,13 @@ TCP 与 RTU 采用相同的操作方式。功能码以十六进制显示，0F �
 .tools/sdk/dotnet.exe restore --packages "$PWD/.tools/packages" -r win-x64
 .tools/sdk/dotnet.exe test --no-restore -r win-x64
 .tools/sdk/dotnet.exe run --project src/ModbusStudio.App -r win-x64 --no-restore -- --smoke
-.tools/sdk/dotnet.exe publish src/ModbusStudio.App -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -o artifacts/v0.9.8
+.tools/sdk/dotnet.exe publish src/ModbusStudio.App -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -o artifacts/v0.9.9
 ```
 
-Debug 专用的 `--smoke` 在 TCP 回环临时端口和内存模拟串口执行界面测试，结果与截图写入 `artifacts/smoke-0.9.8`。Release 不包含测试入口。NModbus 仅用于独立互操作测试，生产代码在 Communication 层处理 MBAP、RTU 分帧、CRC 和原始帧，Core 处理寄存器与 PDU。
+Debug 专用的 `--smoke` 在 TCP 回环临时端口和内存模拟串口执行界面测试，结果与截图写入 `artifacts/smoke-0.9.9`。Release 不包含测试入口。NModbus 仅用于独立互操作测试，生产代码在 Communication 层处理 MBAP、RTU 分帧、CRC 和原始帧，Core 处理寄存器与 PDU。
 
 正式上架前沿用 0.x.y 版本号，0.9.x 之后的功能版可使用 0.10.0、0.11.0。
 
-生成当前用户安装包需 WiX 5.0.2，先将 README 和 examples 放入发布目录，再运行 `wix build installer/ModbusStudio.wxs -arch x64 -d Version=0.9.8 -d Source=artifacts/v0.9.8 -o artifacts/ModbusStudio-v0.9.8-win-x64.msi`。
+生成当前用户安装包需 WiX 5.0.2，先将 README 和 examples 放入发布目录，再运行 `wix build installer/ModbusStudio.wxs -arch x64 -d Version=0.9.9 -d Source=artifacts/v0.9.9 -o artifacts/ModbusStudio-v0.9.9-win-x64.msi`。
 
 发布时，标签使用 `vX.Y.Z`，附件命名为 `ModbusStudio-vX.Y.Z-win-x64.zip`。发布说明中用 SHA-256 后跟反引号包裹的 64 位十六进制摘要，确保订阅源可以提供 ZIP 校验信息。MSI 摘要请另起一行标为 MSI 校验值，避免旧版识别出两个 ZIP 摘要。

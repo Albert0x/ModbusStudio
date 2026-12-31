@@ -178,6 +178,7 @@ public partial class MainWindow
             await CheckPackets(WaitIdle);
             // 仅在本机临时端口验证确认框和 FC06 回读。
             string entry = "2206";
+            string? destination = null;
             bool invalidAccepted = false;
             var input = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
             input.Tick += (_,_) =>
@@ -190,15 +191,29 @@ public partial class MainWindow
                 box.Text = "1,,3";
                 invalidAccepted |= confirm.IsEnabled;
                 box.Text = entry;
+                var address=form.Children.OfType<DockPanel>().Single().Children.OfType<TextBox>().Single();
+                string original=address.Text;
+                if (destination!=null && original!="0") invalidAccepted=true;
+                foreach (string bad in new[]{"","-1","65536","0x10"})
+                {
+                    address.Text=bad;
+                    invalidAccepted |= confirm.IsEnabled;
+                }
+                if (destination!=null && entry.Contains(','))
+                {
+                    address.Text="65535";
+                    invalidAccepted |= confirm.IsEnabled;
+                }
+                address.Text=destination ?? original;
                 if (!confirm.IsEnabled) { dialog.DialogResult=false; return; }
-                if (entry.Contains(','))
+                if (entry.Contains(',') || destination!=null)
                 {
                     form.UpdateLayout();
                     var pic = new RenderTargetBitmap((int)dialog.ActualWidth,(int)dialog.ActualHeight,96,96,PixelFormats.Pbgra32);
                     pic.Render(dialog);
                     var encoder = new PngBitmapEncoder();
                     encoder.Frames.Add(BitmapFrame.Create(pic));
-                    using var file = File.Create(Path.Combine(storage.Folder,"preview.png"));
+                    using var file = File.Create(Path.Combine(storage.Folder,destination==null ? "preview.png" : $"write-{destination}.png"));
                     encoder.Save(file);
                 }
                 confirm.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -208,6 +223,22 @@ public partial class MainWindow
             input.Stop();
             if (Bank.Read(0,1)[0] != 2206) throw new InvalidOperationException("确认写入失败");
             await Task.Delay(350);
+            destination="4000";
+            entry="1";
+            input.Start();
+            await Master.EditSelected();
+            input.Stop();
+            if (Bank.Read(4000,1)[0]!=1 || Bank.Read(0,1)[0]!=2206 ||
+                ((RegisterRow)Master.Table.Items[0]).Value!=2206 || !Master.Hint.Text.Contains("未核实"))
+                throw new InvalidOperationException("FC06 读 0 写 4000 失败");
+            destination="4010";
+            entry="12, 34";
+            input.Start();
+            await Master.EditSelected(true);
+            input.Stop();
+            if (!Bank.Read(4010,2).SequenceEqual(new ushort[]{12,34}) || Bank.Read(0,1)[0]!=2206)
+                throw new InvalidOperationException("FC10 独立地址写入失败");
+            destination=null;
             entry = "2206, 2197, 2210, 123, 45";
             input.Start();
             await Master.EditSelected(true);

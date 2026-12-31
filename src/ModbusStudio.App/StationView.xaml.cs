@@ -625,6 +625,7 @@ public partial class StationView : UserControl
                 return;
             }
             ushort[]? written = null;
+            ushort writeStart = 0;
             if (edit != null)
             {
                 var currentData = await client.Read(range,timeout.Token);
@@ -635,19 +636,19 @@ public partial class StationView : UserControl
                 root.requestLabel = null;
                 root.gate.Release();
                 acquired = false;
-                written = Prompt(edit,multiple,currentData);
-                if (written == null || session != current) return;
+                if (Prompt(edit,multiple,currentData) is not { } request || session != current) return;
+                (writeStart,written) = request;
                 await root.gate.WaitAsync(current.Token);
                 acquired = true;
                 if (session != current) return;
                 root.requestLabel = Label;
                 timeout.CancelAfter(3000);
-                var target = range with {Start=edit.Address,Count=(ushort)written.Length};
+                var target = range with {Start=writeStart,Count=(ushort)written.Length};
                 writePending = true;
                 await client.WriteValues(target,written,multiple || edit.Slot.Count > 1,timeout.Token);
                 if (session != current) return;
                 timeout.CancelAfter(3000);
-                Info($"FC{WriteCode(multiple,edit)} 已响应 · 地址 {edit.Address} · {written.Length} 项");
+                Info($"FC{WriteCode(multiple,edit)} 已响应 · 写入地址 {writeStart} · {written.Length} 项");
             }
             var watch = Stopwatch.StartNew();
             var actual = await client.Read(range,timeout.Token);
@@ -658,12 +659,18 @@ public partial class StationView : UserControl
             Hint.Text = $"FC{ReadCode:D2}  最近读取  {DateTime.Now:HH:mm:ss.fff}    ·    {range.Count} 项 · {watch.Elapsed.TotalMilliseconds:F1} ms";
             if (edit != null && written != null)
             {
-                if (!actual.AsSpan(edit.Address-range.Start,written.Length).SequenceEqual(written))
+                int offset = writeStart-range.Start;
+                if (offset < 0 || offset+written.Length > actual.Length)
+                {
+                    Hint.Text = $"写入地址 {writeStart} 已响应 · 仍读取 {range.Start}–{range.Start+range.Count-1} · 未核实写入值";
+                    Info(Hint.Text);
+                }
+                else if (!actual.AsSpan(offset,written.Length).SequenceEqual(written))
                 {
                     Hint.Text = "回读值与写入值不一致，请检查设备。";
                     Error(Hint.Text);
                 }
-                else Info($"FC{WriteCode(multiple,edit)} 回读一致 · {written.Length} 项");
+                else Info($"FC{WriteCode(multiple,edit)} 地址 {writeStart} 回读一致 · {written.Length} 项");
             }
         }
         catch (Exception ex)
@@ -726,14 +733,14 @@ public partial class StationView : UserControl
         else
         {
             var before = Bank.Read(range.Start,range.Count,range.Area);
-            if (Prompt(first,multiple,before) is not { } values || !Online) return;
-            Bank.SetValues(range.Area,first.Address,values);
+            if (Prompt(first,multiple,before) is not { } change || !Online) return;
+            Bank.SetValues(range.Area,first.Address,change.Values);
             RefreshLocal();
-            Info($"本地修改 · {Function.SelectedItem} · 地址 {first.Address} · {values.Length} 项");
+            Info($"本地修改 · {Function.SelectedItem} · 地址 {first.Address} · {change.Values.Length} 项");
         }
     }
 
-    ushort[]? Prompt(RegisterRow row,bool multiple,ushort[] before)
+    (ushort Start,ushort[] Values)? Prompt(RegisterRow row,bool multiple,ushort[] before)
     {
         int index = row.Address-range.Start;
         int selected = Table.SelectedItems.Count;
@@ -752,7 +759,15 @@ public partial class StationView : UserControl
             Background = Brushes.RoyalBlue, Foreground = Brushes.White };
         var panel = new StackPanel { Margin = new Thickness(22) };
         string kind = range.Bits ? "0 或 1" : multiple ? "按各行格式反算" : row.Description;
-        panel.Children.Add(new TextBlock { Text = $"{Label} · {Endpoint}   ·   站号 {range.Unit}   ·   {Function.SelectedItem}\n\n起始地址 {row.Address}   ·   {limit}   ·   {kind}" });
+        panel.Children.Add(new TextBlock { Text = $"{Label} · {Endpoint}   ·   站号 {range.Unit}   ·   {Function.SelectedItem}\n\n{(master ? "读取地址" : "起始地址")} {row.Address}   ·   {limit}   ·   {kind}" });
+        var address = new TextBox { Text=row.Address.ToString(),Width=100,Margin=new Thickness(10,0,12,0) };
+        if (master)
+        {
+            panel.Children.Add(new DockPanel { Margin=new Thickness(0,14,0,0),Children={
+                new TextBlock {Text="写入地址"},address,
+                new TextBlock {Text="十进制 0–65535，仅本次生效，不改变轮询地址。"} }});
+            panel.Children.Add(new TextBlock { Text=multiple ? "写入值（按选中行格式）" : "写入值",Margin=new Thickness(0,12,0,-6) });
+        }
         panel.Children.Add(box);
         var buttons = new StackPanel { Orientation=Orientation.Horizontal, Children={ok,new Button { Content="取消",IsCancel=true }} };
         var status = new TextBlock { TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,8) };
@@ -765,12 +780,18 @@ public partial class StationView : UserControl
         var dialog = new Window { Owner=Window.GetWindow(this), Title=master ? "确认写入设备" : "修改模拟数据",
             WindowStartupLocation=WindowStartupLocation.CenterOwner, ResizeMode=ResizeMode.NoResize,
             Background=Background, Foreground=Foreground, Content=panel, Width=620, SizeToContent=SizeToContent.Height };
-        ushort[]? result = null;
+        (ushort Start,ushort[] Values)? result = null;
         void Validate()
         {
             result = null;
             ok.IsEnabled = false;
             preview.ItemsSource = null;
+            if (!ushort.TryParse(address.Text.Trim(),System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture,out var start))
+            {
+                status.Text = "写入地址须为 0–65535 的十进制整数。";
+                return;
+            }
             var fields = box.Text.TrimEnd('\r','\n').Replace("\r\n","\n").Split([',','，','\t','\n','\r'])
                 .SelectMany(part=>part.Trim().Split(' ',StringSplitOptions.RemoveEmptyEntries).DefaultIfEmpty("")).ToArray();
             if (fields.Length > max || fixedSize && fields.Length != selected)
@@ -779,6 +800,13 @@ public partial class StationView : UserControl
                 return;
             }
             var values = new ushort[targets[fields.Length-1].Address + targets[fields.Length-1].Slot.Count - row.Address];
+            int end = start+values.Length-1;
+            if (end > ushort.MaxValue)
+            {
+                status.Text = "写入结束地址超过 65535，请减小起始地址或写入数量。";
+                return;
+            }
+            bool redirected = start != row.Address;
             var lines = new string[fields.Length];
             for (int i=0;i<fields.Length;i++)
             {
@@ -796,14 +824,21 @@ public partial class StationView : UserControl
                     return;
                 }
                 var point = target.Slot.Point;
-                lines[i] = $"{target.Address:D5}  {point?.Name}  {old}  →  {codec.Decode(words)} {point?.UnitLabel}" +
+                string source = redirected ? $"读 {target.Address:D5} → 写 {start+offset:D5}" : $"{target.Address:D5}";
+                string previous = redirected ? "" : $"{old}  →  ";
+                lines[i] = $"{source}  {point?.Name}  {previous}{codec.Decode(words)} {point?.UnitLabel}" +
                     (range.Bits ? "" : $"    {target.Description}    {HexWords(words)}");
             }
-            status.Text = $"地址 {row.Address}–{row.Address+values.Length-1}   ·   共 {fields.Length} 项   ·   当前值 → 新值";
+            string span = values.Length==1 ? $"{start}" : $"{start}–{end}";
+            status.Text = redirected
+                ? $"写入地址 {span}   ·   共 {fields.Length} 项   ·   按读取行格式写入，未预读目标值"
+                : $"地址 {span}   ·   共 {fields.Length} 项   ·   当前值 → 新值";
+            if (master) ok.Content=$"确认写入 FC{WriteCode(multiple,row)} · 地址 {span}";
             preview.ItemsSource = lines;
-            result = values;
+            result = (start,values);
             ok.IsEnabled = true;
         }
+        address.TextChanged += (_,_) => Validate();
         box.TextChanged += (_,_) => Validate();
         Validate();
         ok.Click += (_,_) => { if (result != null) dialog.DialogResult = true; };
