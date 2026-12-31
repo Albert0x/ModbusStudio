@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Net.Http;
-using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
@@ -9,7 +8,7 @@ using System.Net;
 
 namespace ModbusStudio.Infrastructure;
 
-public sealed record UpdatePackage(Version Version, Uri Url, long Size, string Digest)
+public sealed partial record UpdatePackage(Version Version, Uri Url, long Size, string Digest)
 {
     const string Repo = "Albert0x/ModbusStudio";
     const int MaxSize = 256 * 1024 * 1024;
@@ -97,32 +96,6 @@ public sealed record UpdatePackage(Version Version, Uri Url, long Size, string D
         if (newest>(latest?.Version ?? current))
             throw new InvalidDataException($"发现 v{newest}，Windows x64 程序包尚不可用，请稍后再试。");
         return latest;
-    }
-
-    public async Task Download(HttpClient client,Stream output,IProgress<long> progress,CancellationToken token)
-    {
-        using var request=Request(Url);
-        using var response=await client.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,token);
-        response.EnsureSuccessStatusCode();
-        await using var input=await response.Content.ReadAsStreamAsync(token);
-        using var hash=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        byte[] buffer=new byte[81920];
-        long received=0;
-        long last=-1;
-        int count;
-        while ((count=await input.ReadAsync(buffer,token))>0)
-        {
-            received+=count;
-            if (received>MaxSize || Size>0 && received>Size) throw new InvalidDataException("更新包超过预期大小。");
-            hash.AppendData(buffer,0,count);
-            await output.WriteAsync(buffer.AsMemory(0,count),token);
-            long step=Size>0 ? 100*received/Size : received/262144;
-            if (last==step) continue;
-            last=step;
-            progress.Report(received);
-        }
-        if (received==0 || Size>0 && received!=Size || !Convert.ToHexString(hash.GetHashAndReset()).Equals(Digest,StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("更新包不完整或 SHA-256 校验失败。");
     }
 
     // 仅提取根目录中的程序，保留用户维护的示例和项目文件。

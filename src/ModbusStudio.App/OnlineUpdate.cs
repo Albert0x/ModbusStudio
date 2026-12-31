@@ -81,6 +81,17 @@ public partial class MainWindow
         catch (Exception ex) { MessageBox.Show(ex.Message,"无法打开 GitHub 发布页"); }
     }
 
+    static void DisplayDownload(ProgressBar bar,TextBlock status,Version version,DownloadProgress p)
+    {
+        bar.IsIndeterminate=p.Total==0;
+        bar.Value=p.Total>0 ? 100d*p.Bytes/p.Total : 0;
+        string title=p.WaitSeconds>0 ? $"连接中断或服务繁忙，{p.WaitSeconds} 秒后重试 ({p.Retry}/{UpdatePackage.MaxRetries})"
+            : $"正在下载 v{version}"+(p.Retry>0 ? $"  ·  重试 {p.Retry}/{UpdatePackage.MaxRetries}" : "");
+        string amount=p.Total>0 ? $"{p.Bytes/1048576d:F1} / {p.Total/1048576d:F1} MiB  ·  {Math.Floor(bar.Value)}%"
+            : $"已接收 {p.Bytes/1048576d:F1} MiB";
+        status.Text=$"{title}\n{amount}  ·  取消后可继续下载";
+    }
+
     void CheckUpdates(object sender,RoutedEventArgs e)
     {
         if (closing) return;
@@ -89,8 +100,8 @@ public partial class MainWindow
         string? program=Environment.ProcessPath;
         using var cancel=new CancellationTokenSource();
         using var client=new HttpClient {Timeout=TimeSpan.FromSeconds(30)};
-        var status=new TextBlock {Text="正在检查 GitHub 公开版本（含预发布版）…",TextWrapping=TextWrapping.Wrap};
-        var bar=new ProgressBar {Height=6,Margin=new Thickness(0,15,0,14),IsIndeterminate=true};
+        var status=new TextBlock {Foreground=Foreground,Text="正在检查 GitHub 公开版本（含预发布版）…",TextWrapping=TextWrapping.Wrap};
+        var bar=new ProgressBar {Height=12,Margin=new Thickness(0,15,0,14),IsIndeterminate=true};
         var action=new Button {Content="取消",MinWidth=84,HorizontalAlignment=HorizontalAlignment.Right};
         var releases=new Button {Content="打开发布页",Visibility=Visibility.Collapsed,Margin=new Thickness(0,0,10,0)};
         releases.Click+=OpenReleases;
@@ -132,29 +143,26 @@ public partial class MainWindow
                     "发现新版本",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)
                 { busy=false; dialog.Close(); return; }
 
-                cancel.CancelAfter(TimeSpan.FromMinutes(15));
-                status.Text="正在下载…";
-                bar.IsIndeterminate=package.Size==0;
-                var progress=new Progress<long>(bytes=>{
+                status.Text="正在连接下载服务器…";
+                var progress=new Progress<DownloadProgress>(p=>{
                     if (!busy || pending!=null || cancel.IsCancellationRequested) return;
-                    if (package.Size==0)
-                    {
-                        status.Text=$"正在下载 v{package.Version}  ·  已接收 {bytes/1048576d:F1} MiB";
-                        return;
-                    }
-                    bar.Value=100d*bytes/package.Size;
-                    status.Text=$"正在下载 v{package.Version}  ·  {Math.Floor(bar.Value)}%\n{bytes/1048576d:F1} / {package.Size/1048576d:F1} MiB";
+                    DisplayDownload(bar,status,package.Version,p);
                 });
-                string prefix=program+"."+Guid.NewGuid().ToString("N");
-                await using var zip=new FileStream(prefix+".zip",FileMode.CreateNew,FileAccess.ReadWrite,FileShare.None,
-                    81920,FileOptions.Asynchronous|FileOptions.DeleteOnClose);
-                await package.Download(client,zip,progress,cancel.Token);
-                pending=prefix+".new.exe";
-                bar.IsIndeterminate=false;
-                bar.Value=100;
-                status.Text="SHA-256 校验通过，正在核对程序名称和版本…";
-                await Task.Run(()=>package.Stage(zip,pending),cancel.Token);
-                cancel.Token.ThrowIfCancellationRequested();
+                string cache=Path.Combine(storage.Folder,"Updates");
+                Directory.CreateDirectory(cache);
+                string part=Path.Combine(cache,package.CacheName);
+                await using (var zip=new FileStream(part,FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None,
+                    81920,FileOptions.Asynchronous))
+                {
+                    await package.Download(client,zip,progress,cancel.Token);
+                    pending=program+"."+Guid.NewGuid().ToString("N")+".new.exe";
+                    bar.IsIndeterminate=false;
+                    bar.Value=100;
+                    status.Text="SHA-256 校验通过，正在核对程序名称和版本…";
+                    await Task.Run(()=>package.Stage(zip,pending),cancel.Token);
+                    cancel.Token.ThrowIfCancellationRequested();
+                }
+                DiscardUpdate(part);
                 stagedUpdate=pending;
                 busy=false;
                 dialog.DialogResult=true;
@@ -162,7 +170,7 @@ public partial class MainWindow
             catch (OperationCanceledException)
             {
                 if (cancel.IsCancellationRequested && !action.IsEnabled) { busy=false; dialog.Close(); }
-                else { status.Text="检查或下载超时，请检查网络后重试。"; releases.Visibility=Visibility.Visible; }
+                else { status.Text="检查或下载超时。请重新检查更新，未完成的下载可续传。"; releases.Visibility=Visibility.Visible; }
             }
             catch (Exception ex)
             {
@@ -172,7 +180,7 @@ public partial class MainWindow
                     UnauthorizedAccessException => "程序目录不可写，请将完整程序包解压到当前用户可写的目录再试。",
                     HttpRequestException {StatusCode:System.Net.HttpStatusCode.TooManyRequests or System.Net.HttpStatusCode.Forbidden}
                         => "GitHub 限制了本次请求，请稍后重试或检查网络访问权限。",
-                    HttpRequestException => "无法从 GitHub 获取更新，请检查网络后重试。\n"+ex.Message,
+                    HttpRequestException => "网络请求失败。请检查网络后重试，未完成的下载可续传。\n"+ex.Message,
                     _ => "更新失败。\n"+ex.Message
                 };
                 releases.Visibility=Visibility.Visible;

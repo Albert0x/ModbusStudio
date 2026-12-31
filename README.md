@@ -1,24 +1,28 @@
 # Modbus Studio
 
-**[下载 GitHub 最新预发布版 v0.9.7（Windows x64 · ZIP）](https://github.com/Albert0x/ModbusStudio/releases/download/v0.9.7/ModbusStudio-v0.9.7-win-x64.zip)** · [预发布说明](https://github.com/Albert0x/ModbusStudio/releases/tag/v0.9.7) · [所有版本](https://github.com/Albert0x/ModbusStudio/releases)
+**[下载 v0.9.8 安装版（Windows x64 · MSI）](https://github.com/Albert0x/ModbusStudio/releases/download/v0.9.8/ModbusStudio-v0.9.8-win-x64.msi)** · [便携版 ZIP](https://github.com/Albert0x/ModbusStudio/releases/download/v0.9.8/ModbusStudio-v0.9.8-win-x64.zip) · [预发布说明](https://github.com/Albert0x/ModbusStudio/releases/tag/v0.9.8) · [所有版本](https://github.com/Albert0x/ModbusStudio/releases)
 
 Modbus Studio 将 Modbus TCP / RTU 主站和模拟从站集成在同一个工作台中。可以连接现场设备，也可以在一台电脑上模拟通信，无需外接硬件。
 
+## 安装与启动
+
+- **安装版**　退出旧程序，双击 MSI 安装到当前用户的 `%LOCALAPPDATA%\Programs\Modbus Studio`。以后从开始菜单或桌面打开 Modbus Studio，无需反复运行安装包。可在 Windows「设置 → 应用」卸载。请将自己的项目另存到安装目录之外。
+- **便携版**　把 ZIP 完整解压到可写目录，双击 `ModbusStudio.App.exe`。两种版本均无需另装 .NET。便携版在线更新不会自动安装快捷方式。
+- **安全提示**　本版未做代码签名，Windows 仍可能提示未知发布者。请核对来源和发布页的文件摘要，遵循所在单位的安全策略。
+
 ## 快速上手
 
-1. **启动程序**。完整解压上方的 ZIP 文件，双击 `ModbusStudio.App.exe`。无需另装 .NET。
+1. **核对版本**。启动后点击右下角版本号，确认运行的是 v0.9.8。可点「打开程序目录」查看示例项目。
 2. **本机连接**。首次启动只打开主站。点击顶部「从站」创建或打开模拟从站。两侧保留默认的 Modbus TCP 设置（`127.0.0.1`、端口 `1502`、站号 `1`）。先在从站点击「启动监听」，再切到主站标签点击「连接」。
 3. **验证通信**。双击模拟从站地址 `00000` 的值，将它改为 `2205`。下一轮轮询时，主站同一地址应显示 `2205`（十六进制 `0x089D`）。
 
-按 `Ctrl+O` 打开解压目录中的示例项目 `examples/demo.mbproj`，即可按示例测试[点位报警](#点位报警和事件日志)和[实时趋势](#实时趋势历史记录与回放)。
+按 `Ctrl+O` 打开程序目录中的示例项目 `examples/demo.mbproj`，即可按示例测试[点位报警](#点位报警和事件日志)和[实时趋势](#实时趋势历史记录与回放)。
 
 ## 在线更新
 
-**从 v0.9.4 或 v0.9.5 升级**　先保存项目并停止通信，点击「检查更新」。如果遇到 403 限流，请退出旧程序，使用本页顶部的 ZIP 手动升级。启动后确认右下角显示 **v0.9.7**，再连接设备。
+**从 v0.9.7 升级**　顶部出现「新版 v0.9.8」后，按下方步骤确认下载。重启后查看右下角版本和运行路径，核对布局和点位后再连接。此次下载仍由 v0.9.7 执行，若中断可重试或使用页首安装包。
 
-**从 v0.9.6 升级到 v0.9.7**　启动 v0.9.6 后等待顶部出现「新版 v0.9.7」，也可点击「检查更新」。先保存项目、断开主站并停止从站监听，关闭其他实例，再确认下载。若仍在通信，可点「稍后」。
-
-**重启后核对**　点击右下角版本号，确认显示 v0.9.7、启动时间已更新、程序路径与升级前一致。「打开程序目录」可查看旧程序备份 `ModbusStudio.App.exe.v0.9.6.时间戳.bak`。确认布局和点位后再手动连接，程序不会自动恢复现场通信。
+**v0.9.8 开始支持续传**　下载后续版本时，进度条按实际字节计算百分比。服务器未提供总长度时只显示已接收量。连续 30 秒未收到数据、连接中断或服务器暂时不可用时，最多自动重试 3 次。取消或重试耗尽后，重新检查并确认下载同一包即可继续。临时文件按版本和摘要保存在 `%LOCALAPPDATA%\ModbusStudio\Updates`。服务器不支持续传时会重新下载，校验失败不会安装。
 
 **v0.9.6 起**，启动约 3 秒后在后台查询一次本仓库的公开发布订阅源，包含预发布版。发现新版时，点击顶部「新版 v…」查看详情，或选「稍后」收起提示。检查失败只记日志，不打断轮询，不自动下载或重启。
 
@@ -192,11 +196,13 @@ TCP 与 RTU 采用相同的操作方式。功能码以十六进制显示，0F �
 .tools/sdk/dotnet.exe restore --packages "$PWD/.tools/packages" -r win-x64
 .tools/sdk/dotnet.exe test --no-restore -r win-x64
 .tools/sdk/dotnet.exe run --project src/ModbusStudio.App -r win-x64 --no-restore -- --smoke
-.tools/sdk/dotnet.exe publish src/ModbusStudio.App -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -o artifacts/v0.9.7
+.tools/sdk/dotnet.exe publish src/ModbusStudio.App -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -o artifacts/v0.9.8
 ```
 
-Debug 专用的 `--smoke` 在 TCP 回环临时端口和内存模拟串口执行界面测试，结果与截图写入 `artifacts/smoke-0.9.7`。Release 不包含测试入口。NModbus 仅用于独立互操作测试，生产代码在 Communication 层处理 MBAP、RTU 分帧、CRC 和原始帧，Core 处理寄存器与 PDU。
+Debug 专用的 `--smoke` 在 TCP 回环临时端口和内存模拟串口执行界面测试，结果与截图写入 `artifacts/smoke-0.9.8`。Release 不包含测试入口。NModbus 仅用于独立互操作测试，生产代码在 Communication 层处理 MBAP、RTU 分帧、CRC 和原始帧，Core 处理寄存器与 PDU。
 
 正式上架前沿用 0.x.y 版本号，0.9.x 之后的功能版可使用 0.10.0、0.11.0。
 
-发布时，标签使用 `vX.Y.Z`，附件命名为 `ModbusStudio-vX.Y.Z-win-x64.zip`。发布说明中用 SHA-256 后跟反引号包裹的 64 位十六进制摘要，确保订阅源可以提供 ZIP 校验信息。
+生成当前用户安装包需 WiX 5.0.2，先将 README 和 examples 放入发布目录，再运行 `wix build installer/ModbusStudio.wxs -arch x64 -d Version=0.9.8 -d Source=artifacts/v0.9.8 -o artifacts/ModbusStudio-v0.9.8-win-x64.msi`。
+
+发布时，标签使用 `vX.Y.Z`，附件命名为 `ModbusStudio-vX.Y.Z-win-x64.zip`。发布说明中用 SHA-256 后跟反引号包裹的 64 位十六进制摘要，确保订阅源可以提供 ZIP 校验信息。MSI 摘要请另起一行标为 MSI 校验值，避免旧版识别出两个 ZIP 摘要。

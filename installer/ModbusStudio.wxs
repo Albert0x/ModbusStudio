@@ -1,0 +1,44 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="Modbus Studio" Manufacturer="Albert0x" Version="$(var.Version)"
+           UpgradeCode="A7F5CBE6-DA65-465C-AE1D-8671544E14BF" Scope="perUser" InstallerVersion="500">
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Modbus Studio is already installed."/>
+    <MediaTemplate EmbedCab="yes" CompressionLevel="none"/>
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="UserPrograms" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="Modbus Studio">
+          <Component Id="Application" Guid="1A1389D2-EE94-4909-A502-390C561CF43D">
+            <RegistryValue Root="HKCU" Key="Software\Albert0x\ModbusStudio" Name="InstalledVersion"
+                           Type="string" Value="$(var.Version)" KeyPath="yes"/>
+            <File Id="Program" Source="$(var.Source)\ModbusStudio.App.exe"/>
+            <File Source="$(var.Source)\README.md"/>
+            <Shortcut Id="StartMenuLink" Directory="ProgramMenuFolder" Name="Modbus Studio"
+                      Target="[#Program]" WorkingDirectory="INSTALLFOLDER"/>
+            <Shortcut Id="DesktopLink" Directory="DesktopFolder" Name="Modbus Studio"
+                      Target="[#Program]" WorkingDirectory="INSTALLFOLDER"/>
+            <RemoveFolder Id="RemoveInstall" On="uninstall"/>
+          </Component>
+          <Directory Id="Examples" Name="examples">
+            <Component Id="Samples" Guid="6347EDE7-712C-4FFD-81FB-8ED281496255">
+              <RegistryValue Root="HKCU" Key="Software\Albert0x\ModbusStudio" Name="Samples"
+                             Type="integer" Value="1" KeyPath="yes"/>
+              <File Source="$(var.Source)\examples\demo.mbhist"/>
+              <File Source="$(var.Source)\examples\demo.mbproj"/>
+              <File Source="$(var.Source)\examples\device.mbdev"/>
+              <?foreach name in history;packets;points ?>
+                <File Source="$(var.Source)\examples\$(var.name).csv"/>
+                <File Source="$(var.Source)\examples\$(var.name).xlsx"/>
+              <?endforeach?>
+              <RemoveFolder Id="RemoveExamples" On="uninstall"/>
+            </Component>
+          </Directory>
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder"/>
+    <StandardDirectory Id="DesktopFolder"/>
+    <Feature Id="Studio" Title="Modbus Studio">
+      <ComponentRef Id="Application"/>
+      <ComponentRef Id="Samples"/>
+    </Feature>
+  </Package>
+</Wix>

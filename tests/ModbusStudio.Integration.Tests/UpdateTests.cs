@@ -85,13 +85,14 @@ public class UpdateTests
         await Assert.ThrowsAsync<InvalidDataException>(()=>UpdatePackage.Check(client,default));
         using var bad=new HttpClient(new FeedHandler(HttpStatusCode.Forbidden,new string('0',64)));
         var package=await UpdatePackage.Check(bad,default);
-        await Assert.ThrowsAsync<InvalidDataException>(()=>package!.Download(bad,Stream.Null,new Transfer(),default));
+        await Assert.ThrowsAsync<InvalidDataException>(()=>package!.Download(bad,new MemoryStream(),new Transfer(),default));
     }
 
-    sealed class Transfer : IProgress<long>
+    sealed class Transfer : IProgress<DownloadProgress>
     {
         public long Bytes {get;private set;}
-        public void Report(long value) => Bytes=value;
+        public DownloadProgress Last {get;private set;}
+        public void Report(DownloadProgress value) { Last=value; Bytes=value.Bytes; }
     }
 
     sealed class Reply(byte[] bytes):HttpMessageHandler
@@ -118,6 +119,86 @@ public class UpdateTests
         await Assert.ThrowsAsync<InvalidDataException>(()=>Download([1,2,4]));
         await Assert.ThrowsAsync<InvalidDataException>(()=>Download([1,2,3,4]));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(()=>Download(Payload,new CancellationToken(true)));
+    }
+
+    sealed class Scripted(Func<HttpRequestMessage,int,HttpResponseMessage> reply):HttpMessageHandler
+    {
+        public int Calls {get;private set;}
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken token)
+            => Task.FromResult(reply(request,++Calls));
+    }
+
+    static HttpResponseMessage Remaining(int start)
+    {
+        var response=new HttpResponseMessage(HttpStatusCode.PartialContent){Content=new ByteArrayContent(Payload[start..])};
+        response.Content.Headers.ContentRange=new(start,2,3);
+        return response;
+    }
+
+    [Fact]
+    public async Task DroppedConnectionResumesAtActualBytePosition()
+    {
+        var handler=new Scripted((request,call)=>{
+            if (call==1)
+            {
+                var body=new ByteArrayContent([1,2]);
+                body.Headers.ContentLength=3;
+                return new(HttpStatusCode.OK){Content=body};
+            }
+            Assert.Equal("bytes=2-",request.Headers.Range?.ToString());
+            return Remaining(2);
+        });
+        using var http=new HttpClient(handler);
+        using var output=new MemoryStream();
+        var progress=new Transfer();
+        var package=Parse(Release("0.9.8"))! with {Size=0};
+        await package.Download(http,output,progress,default);
+        Assert.Equal(2,handler.Calls);
+        Assert.Equal(new DownloadProgress(3,3,1),progress.Last);
+        Assert.Equal(Payload,output.ToArray());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SavedPartialResumesOrRestartsWhenRangeIgnored(bool partial)
+    {
+        using var output=new MemoryStream();
+        output.WriteByte(1);
+        var handler=new Scripted((request,_)=>{
+            Assert.Equal("bytes=1-",request.Headers.Range?.ToString());
+            return partial ? Remaining(1) : new(HttpStatusCode.OK){Content=new ByteArrayContent(Payload)};
+        });
+        using var http=new HttpClient(handler);
+        var package=Parse(Release("0.9.8"))!;
+        await package.Download(http,output,new Transfer(),default);
+        await package.Download(http,output,new Transfer(),default);
+        Assert.Equal(1,handler.Calls);
+        Assert.Equal(Payload,output.ToArray());
+    }
+
+    [Fact]
+    public async Task WrongOffsetCannotBeAppended()
+    {
+        using var output=new MemoryStream();
+        output.WriteByte(1);
+        using var http=new HttpClient(new Scripted((_,_)=>Remaining(2)));
+        var package=Parse(Release("0.9.8"))!;
+        await Assert.ThrowsAsync<InvalidDataException>(()=>package.Download(http,output,new Transfer(),default));
+        Assert.Equal(0,output.Length);
+    }
+
+    [Fact]
+    public async Task RetryIsBoundedAndPreservesPartial()
+    {
+        using var output=new MemoryStream();
+        output.WriteByte(1);
+        var handler=new Scripted((_,_)=>new(HttpStatusCode.ServiceUnavailable));
+        using var http=new HttpClient(handler);
+        var package=Parse(Release("0.9.8"))!;
+        await Assert.ThrowsAsync<HttpRequestException>(()=>package.Download(http,output,new Transfer(),default));
+        Assert.Equal(4,handler.Calls);
+        Assert.Equal(1,output.Length);
     }
 
     [Fact]

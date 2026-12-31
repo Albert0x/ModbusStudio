@@ -66,6 +66,21 @@ public partial class MainWindow
                 using var file = File.Create(Path.Combine(storage.Folder,name+".png"));
                 encoder.Save(file);
             }
+            var meter=new ProgressBar {Height=12,Margin=new Thickness(0,15,0,14),IsIndeterminate=true};
+            var message=new TextBlock {Foreground=Foreground,TextWrapping=TextWrapping.Wrap};
+            DisplayDownload(meter,message,NextVersion,new(18*1048576,60*1048576,1));
+            if (meter.IsIndeterminate || meter.Value!=30 || !message.Text.Contains("30%"))
+                throw new InvalidOperationException("续传进度未按真实字节计算");
+            var preview=new StackPanel {Width=430,Background=Background,Children={
+                new StackPanel {Margin=new Thickness(20),Children={message,meter}}}};
+            preview.Measure(new Size(430,200));
+            preview.Arrange(new Rect(preview.DesiredSize));
+            preview.UpdateLayout();
+            var frame=new RenderTargetBitmap(430,(int)Math.Ceiling(preview.ActualHeight),96,96,PixelFormats.Pbgra32);
+            frame.Render(preview);
+            var png=new PngBitmapEncoder();
+            png.Frames.Add(BitmapFrame.Create(frame));
+            using (var file=File.Create(Path.Combine(storage.Folder,"download.png"))) png.Save(file);
             if (views.Count>2 && Document("master")?.Parent==Document("slave")?.Parent)
                 throw new InvalidOperationException("重启后未恢复分屏或未保持离线");
             if (!views.ContainsKey("slave"))
