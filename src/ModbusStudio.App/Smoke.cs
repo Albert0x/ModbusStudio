@@ -16,6 +16,18 @@ namespace ModbusStudio.App;
 
 public partial class MainWindow
 {
+    StationView Master => views["master"];
+    StationView Slave => views["slave"];
+    Registers Bank => Slave.Bank;
+
+    void Split(string id,bool right)
+    {
+        var item=Dock.GetLayoutItemFromModel(Document(id)!);
+        var command=right ? item.NewVerticalTabGroupCommand : item.NewHorizontalTabGroupCommand;
+        if (!command.CanExecute(null)) throw new InvalidOperationException("无法拆分标签");
+        command.Execute(null);
+    }
+
     internal async void Smoke(object? sender, EventArgs e)
     {
         ContentRendered -= Smoke;
@@ -35,6 +47,52 @@ public partial class MainWindow
                 using var file = File.Create(Path.Combine(storage.Folder,name+".png"));
                 encoder.Save(file);
             }
+            if (views.Count>2 && Document("master")?.Parent==Document("slave")?.Parent)
+                throw new InvalidOperationException("重启后未恢复分屏或未保持离线");
+            if (!views.ContainsKey("slave"))
+            {
+                if (views.Count!=1 || !Master.IsVisible) throw new InvalidOperationException("默认单主站失败");
+                Validate(new("project",1,SavePages()),"project");
+                Capture("single");
+                Dock.GetLayoutItemFromModel(Document("master")!).CloseCommand.Execute(null);
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                Restore(Snapshot());
+                if (Document("master")!=null) throw new InvalidOperationException("空工作区恢复失败");
+                Activate("master");
+                TogglePanel("monitor");
+                Restore(Snapshot());
+                TogglePanel("monitor");
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                if (!Output.IsVisible) throw new InvalidOperationException("通信监控未恢复");
+                AddPage(false);
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                if (Document("master")!.Parent!=Document("slave")!.Parent) throw new InvalidOperationException("未合并到同一组");
+                Split("slave",false);
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                if (Master.Parameters.IsVisible || Slave.Parameters.IsVisible) throw new InvalidOperationException("短面板参数未折叠");
+                Capture("vertical");
+                MergeTabs(this,new());
+                Dock.GetLayoutItemFromModel(Document("slave")!).CloseCommand.Execute(null);
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                Restore(Snapshot());
+                if (Document("slave")!=null || !views.ContainsKey("slave")) throw new InvalidOperationException("关闭状态恢复失败");
+                Activate("slave");
+            }
+            MergeTabs(this,new());
+            Activate("master");
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            Capture("tabs");
+            Activate("slave");
+            Split("slave",true);
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            Capture("horizontal");
+            var splitLayout=Snapshot();
+            hiddenTabs.Add("slave");
+            Restore(splitLayout);
+            if (Document("slave")!=null) throw new InvalidOperationException("旧双窗升级后从站未隐藏");
+            Activate("slave");
+            Restore(splitLayout);
+            if (Document("slave")!.Parent==Document("master")!.Parent) throw new InvalidOperationException("分屏还原失败");
             using var probe = new TcpListener(IPAddress.Loopback,0);
             if (views.Count > 2 && (views.Count != 5 || views.Values.Any(v=>v.Online) ||
                 TasksFor(Master).Single().Points.Items.Count()!=2 || TasksFor(Master).Single().Period.Text!="210"))
@@ -258,6 +316,8 @@ public partial class MainWindow
             await second.Stop();
             Master.Poll.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Restore(initial);
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            Split("slave",true);
             Activate("master");
             Activate("slave");
             Theme(this,new());
@@ -382,6 +442,12 @@ public partial class MainWindow
             if(!Master.Running || !child.Running || ((RegisterRow)Master.Table.Items[0]).Value!=9876 ||
                 ((RegisterRow)child.Table.Items[0]).Value!=9876)
                 throw new InvalidOperationException("RTU 重连未读到新值");
+            Dock.GetLayoutItemFromModel(Document(child.Id)!).CloseCommand.Execute(null);
+            await Task.Delay(250);
+            if (child.Online || !Master.Online || Document(child.Id)!=null)
+                throw new InvalidOperationException("关闭子任务影响主站或未停止任务");
+            Activate(child.Id);
+            if (child.Online || Document(child.Id)?.Content!=child) throw new InvalidOperationException("重新打开任务失败");
             File.WriteAllText(Path.Combine(storage.Folder,"result.txt"),"OK");
         }
         catch (Exception ex) { File.WriteAllText(Path.Combine(storage.Folder,"result.txt"),ex.ToString()); }

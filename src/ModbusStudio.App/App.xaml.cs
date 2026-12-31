@@ -17,7 +17,8 @@ public partial class App : Application
 #if DEBUG
         if (e.Args.Contains("--smoke"))
         {
-            folder = System.IO.Path.GetFullPath("artifacts/smoke-0.9.3");
+            folder = System.IO.Path.GetFullPath("artifacts/smoke-0.9.4");
+            if (e.Args.Contains("--fresh")) folder=System.IO.Path.Combine(folder,Guid.NewGuid().ToString("N"));
             var pair = LoopLine.Pair();
             open = options =>
             {
@@ -27,7 +28,6 @@ public partial class App : Application
         }
 #endif
         services = new ServiceCollection().AddSingleton(new Workspace(folder))
-            .AddSingleton<Registers>()
             .AddSingleton(open)
             .AddTransient<MainWindow>().BuildServiceProvider();
         var window = services.GetRequiredService<MainWindow>();

@@ -18,7 +18,7 @@ namespace ModbusStudio.App;
 
 public partial class MainWindow : Window
 {
-    record Settings(bool Light, string[] Master, string[] Slave, Page[]? Pages = null);
+    record Settings(bool Light, string[] Master, string[] Slave, Page[]? Pages = null,string[]? ClosedTabs = null);
     record Line(string Text, Brush Color);
     readonly Workspace storage;
     readonly Channel<(string Text,string Color)> incoming = Channel.CreateBounded<(string,string)>(
@@ -38,17 +38,15 @@ public partial class MainWindow : Window
         analyzer.Closed+=(_,_)=>analyzer=null;
         analyzer.Show();
     }
-    public Registers Bank { get; }
     public Func<SerialOptions,ISerialLine> OpenSerial { get; }
     public bool IsClosing => closing;
 
-    public MainWindow(Workspace workspace, Registers bank, Func<SerialOptions,ISerialLine> open)
-        : this(workspace,bank,open,null,null) { }
+    public MainWindow(Workspace workspace, Func<SerialOptions,ISerialLine> open)
+        : this(workspace,open,null,null) { }
 
-    MainWindow(Workspace workspace, Registers bank, Func<SerialOptions,ISerialLine> open,Settings? project,string? path)
+    MainWindow(Workspace workspace, Func<SerialOptions,ISerialLine> open,Settings? project,string? path)
     {
         storage = workspace;
-        Bank = bank;
         OpenSerial = open;
         Settings? saved = project;
         try
@@ -68,7 +66,7 @@ public partial class MainWindow : Window
         {
             try { if (project == null && File.Exists(storage.Layout)) Restore(File.ReadAllBytes(storage.Layout)); }
             catch (Exception ex) { Error("恢复布局失败 · " + ex.Message); Restore(initial); }
-            Info("工作台就绪 · 先启动从站监听，再连接主站");
+            Info("工作台就绪 · 选择连接或新建主站、从站");
         };
         ShowLog(packets);
         timer.Tick += (_,_) => Flush();
@@ -81,8 +79,8 @@ public partial class MainWindow : Window
             if (e.Key == Key.N) NewProject(this,e);
             else if (e.Key == Key.O) OpenProject(this,e);
             else if (e.Key == Key.S) SaveProject(this,e);
-            else if (e.Key == Key.B) Activate("tree");
-            else if (e.Key == Key.J) Activate("monitor");
+            else if (e.Key == Key.B) ToggleTree(this,e);
+            else if (e.Key == Key.J) ToggleMonitor(this,e);
             else if (e.Key == Key.C && Output.IsKeyboardFocusWithin) Copy(this,e);
             else return;
             e.Handled = true;
@@ -95,17 +93,43 @@ public partial class MainWindow : Window
             if (!localWorkspace && !CanLeave(false)) return;
             closing = true;
             timer.Stop();
+            IsEnabled=false;
             await Dispatcher.Yield();
             try
             {
-                StudioFile.Write(storage.Settings,stream=>JsonSerializer.Serialize(stream,new Settings(light,Master.Options,Slave.Options,SavePages())));
-                File.WriteAllBytes(storage.Layout,Snapshot());
+                StudioFile.Write(storage.Settings,stream=>JsonSerializer.Serialize(stream,new Settings(light,[],[],SavePages(),hiddenTabs.ToArray())));
+                StudioFile.Write(storage.Layout,stream=>stream.Write(Snapshot()));
             }
-            catch (Exception ex) { Error(ex.Message); MessageBox.Show(this,ex.Message,"保存工作台失败"); }
+            catch (Exception ex)
+            {
+                Error(ex.Message);
+                MessageBox.Show(this,ex.Message,"保存工作台失败");
+                if (stagedUpdate!=null) { AbortUpdate(); return; }
+            }
             await Task.WhenAll(views.Values.Where(v=>v.Source == null).Select(v=>v.Stop()));
+            if (stagedUpdate!=null)
+            {
+                try { InstallUpdate(stagedUpdate); }
+                catch (Exception ex)
+                {
+                    Error(ex.Message);
+                    AbortUpdate();
+                    MessageBox.Show(this,ex.Message,"更新失败，请检查程序目录权限和其他运行实例");
+                    return;
+                }
+            }
             closed = true;
             Close();
         };
+    }
+
+    void AbortUpdate()
+    {
+        DiscardUpdate(stagedUpdate!);
+        stagedUpdate=null;
+        closing=false;
+        IsEnabled=true;
+        timer.Start();
     }
 
     byte[] Snapshot()
@@ -122,22 +146,35 @@ public partial class MainWindow : Window
         var serializer = new XmlLayoutSerializer(Dock);
         serializer.LayoutSerializationCallback += (_,e) =>
         {
-            if (contents.TryGetValue(e.Model.ContentId,out var content)) e.Content = content;
+            if (!hiddenTabs.Contains(e.Model.ContentId) && contents.TryGetValue(e.Model.ContentId,out var content)) e.Content = content;
             else e.Cancel = true;
         };
         using var stream = new MemoryStream(bytes);
         serializer.Deserialize(stream);
-        foreach (var view in views.Values) Attach(view,false);
+        foreach (var view in views.Values)
+            if (!hiddenTabs.Contains(view.Id)) Attach(view,false);
     }
 
     void Activate(string id)
     {
+        if (views.TryGetValue(id,out var view)) { Attach(view,true); return; }
         var item = Dock.Layout.Descendents().OfType<LayoutContent>().FirstOrDefault(c=>c.ContentId == id);
         if (item is LayoutAnchorable a && a.IsHidden) a.Show();
         if (item != null) item.IsActive = true;
     }
 
-    void FocusPanel(object sender,RoutedEventArgs e) => Activate((string)((Button)sender).Tag);
+    void FocusPanel(object sender,RoutedEventArgs e)
+    {
+        string id=(string)((Button)sender).Tag;
+        if (id is "master" or "slave")
+        {
+            bool master=id=="master";
+            var view=views.Values.FirstOrDefault(v=>v.Source==null && v.IsMaster==master);
+            if (view==null) AddPage(master);
+            else Attach(view,true);
+        }
+        else Activate(id);
+    }
     void Reset(object sender,RoutedEventArgs e) => Restore(initial);
     void Minimize(object sender,RoutedEventArgs e) => WindowState = WindowState.Minimized;
     void Maximize(object sender,RoutedEventArgs e) => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;

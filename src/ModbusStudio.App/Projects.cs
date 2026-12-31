@@ -61,9 +61,9 @@ public partial class MainWindow
             _=new PointMap().Merge(page.Points);
         }
         var roots=doc.Pages.Where(p=>p.Parent==null).ToArray();
-        if (kind=="project" ? !roots.Any(p=>p.Id=="master" && p.Master) || !roots.Any(p=>p.Id=="slave" && !p.Master)
+        if (kind=="project" ? roots.Length==0
                             : roots.Length!=1)
-            throw new InvalidDataException("项目缺少初始主从站，或模板包含多个根设备。");
+            throw new InvalidDataException("项目缺少连接，或模板包含多个根设备。");
         foreach (var task in doc.Pages.Where(p=>p.Parent!=null))
             if (!task.Master || !roots.Any(p=>p.Id==task.Parent && p.Master))
                 throw new InvalidDataException($"任务「{task.Label}」的所属主站无效。");
@@ -134,7 +134,7 @@ public partial class MainWindow
     }
 
     MainWindow CreateWorkspace(DocumentFile? doc,string? path) =>
-        new(storage,new Registers(),OpenSerial,new Settings(light,[],[],doc?.Pages),path);
+        new(storage,OpenSerial,new Settings(light,[],[],doc?.Pages,[]),path);
 
     async void Switch(DocumentFile? doc,string? path)
     {

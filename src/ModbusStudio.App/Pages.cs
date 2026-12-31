@@ -18,11 +18,13 @@ public partial class MainWindow
     void LoadPages(Settings? settings)
     {
         var pages = settings?.Pages ?? [];
-        Register(Master,pages.FirstOrDefault(p=>p.Id=="master") ??
-            new("master","主站 1",true,null,settings?.Master ?? [],[]),null);
-        Register(Slave,pages.FirstOrDefault(p=>p.Id=="slave") ??
-            new("slave","从站 1",false,null,settings?.Slave ?? [],[]),null);
-        foreach (var page in pages.Where(p=>p.Id is not ("master" or "slave")).OrderBy(p=>p.Parent != null))
+        if (pages.Length == 0)
+        {
+            Register(new(),new("master","主站 1",true,null,settings?.Master ?? [],[]),null);
+            if (settings?.Slave is {Length: >0} options)
+                Register(new(),new("slave","从站 1",false,null,options,[]),null);
+        }
+        foreach (var page in pages.OrderBy(p=>p.Parent != null))
         {
             StationView? parent = null;
             if (views.ContainsKey(page.Id) || page.Parent != null &&
@@ -33,7 +35,12 @@ public partial class MainWindow
             }
             Register(new(),page,parent);
         }
-        foreach (var v in views.Values) Attach(v,false);
+        hiddenTabs.UnionWith((settings?.ClosedTabs ?? []).Where(views.ContainsKey));
+        // 旧工作区的固定双窗保留配置，升级后按需重新打开从站。
+        if (settings is {ClosedTabs:null} && views.Count==2 && views.ContainsKey("master") && views.ContainsKey("slave"))
+            hiddenTabs.Add("slave");
+        foreach (var v in views.Values)
+            if (!hiddenTabs.Contains(v.Id)) Attach(v,false);
         BuildNodes();
     }
 
@@ -59,15 +66,63 @@ public partial class MainWindow
         var doc = Document(view.Id);
         if (doc == null)
         {
-            var anchor = Document(view.Source?.Id ?? (view.IsMaster ? "master" : "slave"));
+            hiddenTabs.Remove(view.Id);
+            var anchor = view.Source == null ? Dock.Layout.ActiveContent : Document(view.Source.Id);
             var pane = anchor?.Parent as LayoutDocumentPane ??
                 Dock.Layout.Descendents().OfType<LayoutDocumentPane>().First();
             doc = new LayoutDocument { ContentId=view.Id,Content=view };
             pane.Children.Add(doc);
         }
         doc.Title = view.Label;
-        doc.CanClose = false;
+        doc.CanClose = true;
         if (activate) doc.IsActive = true;
+    }
+
+    readonly HashSet<string> hiddenTabs = [];
+
+    void BeforeClose(object? sender,AvalonDock.DocumentClosingEventArgs e)
+    {
+        if (e.Document.Content is not StationView view) return;
+        if (view.Occupied && !view.Online)
+        {
+            e.Cancel=true;
+            Info("正在打开或释放连接，请稍后再关闭标签。");
+        }
+        else if (TasksFor(view).Any(t=>t.Occupied))
+            e.Cancel=MessageBox.Show(this,"关闭主站将同时停止其轮询任务。继续吗？","关闭主站",
+                MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes;
+    }
+
+    async void AfterClose(object? sender,AvalonDock.DocumentClosedEventArgs e)
+    {
+        if (!views.TryGetValue(e.Document.ContentId,out var view)) return;
+        hiddenTabs.Add(view.Id);
+        if (view.Occupied) await view.Stop();
+        if (hiddenTabs.Count==views.Count) Info("点击资源管理器中的名称重新打开标签，或新建主站、从站。");
+    }
+
+    void MergeTabs(object sender,RoutedEventArgs e)
+    {
+        var active=Dock.Layout.ActiveContent;
+        var target=Dock.Layout.RootPanel.Descendents().OfType<LayoutDocumentPane>().FirstOrDefault();
+        if (target==null) return;
+        foreach (var doc in Dock.Layout.Descendents().OfType<LayoutDocument>().ToArray())
+        {
+            if (doc.Parent==target || doc.Parent is not LayoutDocumentPane previous) continue;
+            previous.Children.Remove(doc);
+            target.Children.Add(doc);
+        }
+        Dock.Layout.CollectGarbage();
+        if (active is LayoutDocument) active.IsActive=true;
+    }
+
+    void ToggleTree(object sender,RoutedEventArgs e) => TogglePanel("tree");
+    void ToggleMonitor(object sender,RoutedEventArgs e) => TogglePanel("monitor");
+    void TogglePanel(string id)
+    {
+        var panel=Dock.Layout.Descendents().OfType<LayoutAnchorable>().FirstOrDefault(a=>a.ContentId==id);
+        if (panel is {IsHidden:false}) panel.Hide();
+        else Activate(id);
     }
 
     void AddMaster(object sender,RoutedEventArgs e) => AddPage(true);
@@ -78,13 +133,15 @@ public partial class MainWindow
         if (views.Count>=128)
         {
             MessageBox.Show(this,"单个项目最多 128 个标签。");
-            return parent ?? (master ? Master : Slave);
+            return parent ?? views.Values.First();
         }
         string prefix = parent != null ? "任务" : master ? "主站" : "从站";
         int n = 1;
         while (views.Values.Any(v=>v.Label == $"{prefix} {n}")) n++;
         var view = new StationView();
-        Register(view,new(Guid.NewGuid().ToString("N"),$"{prefix} {n}",master,parent?.Id,
+        string id = master ? "master" : "slave";
+        if (parent != null || views.ContainsKey(id)) id=Guid.NewGuid().ToString("N");
+        Register(view,new(id,$"{prefix} {n}",master,parent?.Id,
             parent?.Options ?? [],[]),parent);
         Attach(view,true);
         BuildNodes();
@@ -120,7 +177,7 @@ public partial class MainWindow
         }
         if (view.IsMaster && view.Source == null) ActionItem("新增轮询任务",()=>AddPage(true,view));
         ActionItem("重命名",()=>Rename(view));
-        if (view != Master && view != Slave) ActionItem("关闭并移除标签",()=>RemovePage(view));
+        if (views.Count>1) ActionItem("移除配置",()=>RemovePage(view));
         var more = new Button {Content="⋯",ToolTip="管理标签",Padding=new Thickness(6,4,6,4),Background=Brushes.Transparent};
         more.Click += (_,_)=>{menu.PlacementTarget=more; menu.IsOpen=true;};
         DockPanel.SetDock(more,System.Windows.Controls.Dock.Right);
@@ -155,7 +212,7 @@ public partial class MainWindow
             if (label.Length == 0 || views.Values.Any(v=>v!=view && v.Label==label))
             { MessageBox.Show(dialog,"名称不能为空或重复。"); return; }
             view.Label = label;
-            Attach(view,false);
+            if (Document(view.Id) is { } tab) tab.Title=view.Label;
             BuildNodes();
             dialog.DialogResult=true;
         };
@@ -168,13 +225,21 @@ public partial class MainWindow
         { MessageBox.Show(this,"请先停止此标签并移除其下的轮询任务。"); return; }
         if (MessageBox.Show(this,$"移除「{view.Label}」及其点位配置？","移除标签",MessageBoxButton.YesNo,
             MessageBoxImage.Question,MessageBoxResult.No) != MessageBoxResult.Yes) return;
-        if (Document(view.Id) is { Parent:LayoutDocumentPane pane } doc) pane.Children.Remove(doc);
+        if (Document(view.Id) is { } doc) doc.Close();
+        Dock.Layout.CollectGarbage();
+        hiddenTabs.Remove(view.Id);
         views.Remove(view.Id);
         BuildNodes();
     }
 
     void RefreshNodes()
     {
+        foreach (var doc in Dock.Layout.Descendents().OfType<LayoutDocument>())
+        {
+            if (doc.Content is not StationView station) continue;
+            var title=station.Online ? "●  "+station.Label : station.Label;
+            if (doc.Title!=title) doc.Title=title;
+        }
         int connected=0,running=0;
         foreach (var (view,text) in labels)
         {

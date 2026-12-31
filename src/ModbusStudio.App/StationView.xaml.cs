@@ -136,11 +136,16 @@ public partial class StationView : UserControl
 
     void UpdateParameters()
     {
-        if (!Online) showParameters=false;
-        ConnectionBar.Visibility=Online ? Visibility.Visible : Visibility.Collapsed;
-        Parameters.Visibility=!Online || showParameters ? Visibility.Visible : Visibility.Collapsed;
+        bool compact=ActualHeight is >0 and <340;
+        if (!Online && !compact) showParameters=false;
+        ConnectionBar.Visibility=Online || compact ? Visibility.Visible : Visibility.Collapsed;
+        Parameters.Visibility=(!Online && !compact) || showParameters ? Visibility.Visible : Visibility.Collapsed;
         Details.Content=showParameters ? "收起 ▴" : "参数 ▾";
-        if (!Online) return;
+        if (!Online)
+        {
+            ConnectionText.Text=$"{(IsRtu ? "RTU" : "TCP")}  {Endpoint}  ·  站 {Unit.Text}";
+            return;
+        }
         string protocol=IsRtu ? "RTU" : "TCP";
         string target=$"{protocol}  {Endpoint}  ·  站 {range.Unit}" + (master ? $"  ·  {Period.Text} ms" : "");
         ConnectionText.Text=Narrow ? target : $"{target}  ·  {range.Start}–{range.Start+range.Count-1}";
@@ -208,7 +213,7 @@ public partial class StationView : UserControl
     {
         owner = window;
         master = isMaster;
-        if (!master) Bank = this == window.Slave ? window.Bank : new Registers();
+        if (!master) Bank = new Registers();
         RefreshPorts(null,null);
         Baud.ItemsSource = new string[]{"1200","2400","4800","9600","19200","38400","57600","115200"};
         Check.ItemsSource = new string[]{"无 N","偶 E","奇 O"};

@@ -1,16 +1,28 @@
 # Modbus Studio
 
-**[下载最新版 v0.9.3（Windows x64 · ZIP · 61.5 MiB）](https://github.com/Albert0x/ModbusStudio/releases/download/v0.9.3/ModbusStudio-v0.9.3-win-x64.zip)** · [预发布说明](https://github.com/Albert0x/ModbusStudio/releases/tag/v0.9.3) · [所有版本](https://github.com/Albert0x/ModbusStudio/releases)
+**[下载 GitHub 最新预发布版 v0.9.4（Windows x64 · ZIP）](https://github.com/Albert0x/ModbusStudio/releases/download/v0.9.4/ModbusStudio-v0.9.4-win-x64.zip)** · [预发布说明](https://github.com/Albert0x/ModbusStudio/releases/tag/v0.9.4) · [所有版本](https://github.com/Albert0x/ModbusStudio/releases)
 
 Modbus Studio 将 Modbus TCP / RTU 主站和模拟从站集成在同一个工作台中。可以连接现场设备，也可以在一台电脑上模拟通信，无需外接硬件。
 
 ## 快速上手
 
 1. **启动程序**。完整解压上方的 ZIP 文件，双击 `ModbusStudio.App.exe`。无需另装 .NET。
-2. **本机连接**。首次使用时，主站和从站都保留默认的 Modbus TCP 设置（`127.0.0.1`、端口 `1502`、站号 `1`）。先在从站点击「启动监听」，再在主站点击「连接」。
+2. **本机连接**。v0.9.4 首次启动只打开主站。点击顶部「从站」创建或打开模拟从站。两侧保留默认的 Modbus TCP 设置（`127.0.0.1`、端口 `1502`、站号 `1`）。先在从站点击「启动监听」，再切到主站标签点击「连接」。
 3. **验证通信**。双击模拟从站地址 `00000` 的值，将它改为 `2205`。下一轮轮询时，主站同一地址应显示 `2205`（十六进制 `0x089D`）。
 
 按 `Ctrl+O` 打开解压目录中的示例项目 `examples/demo.mbproj`，即可按示例测试[点位报警](#点位报警和事件日志)和[实时趋势](#实时趋势历史记录与回放)。
+
+## 在线更新
+
+**从 v0.9.3 或更早版本升级**　先退出旧程序，下载本页顶部的 v0.9.4 ZIP 并解压到有写入权限的独立目录，运行 `ModbusStudio.App.exe`。旧版本没有检查更新入口。工作区配置保存在本机用户目录中。
+
+**从 v0.9.4 开始**　点击顶部「检查更新」，手动查询本仓库的 Windows x64 版本，包含公开预发布版。启动时不会主动联网。
+
+1. 如有新版，先保存项目、断开主站并停止从站监听。关闭其他运行实例，再点「检查更新」。
+2. 核对版本号和大小后确认下载。下载期间可以取消。程序会核对 GitHub 提供的 SHA-256、程序名称及版本，然后保存工作区并重启，重启后保持离线。
+3. 更新仅替换主程序，旧 EXE 在同目录保留为带版本号和时间的 `.bak` 文件。示例、README 和个人项目不会被覆盖。需要新版示例时可下载完整 ZIP。
+
+网络受限、GitHub 请求次数超限或校验失败时，稍后重试或使用顶部链接手动下载。若新版无法正常运行，退出程序后将旧版备份复制到单独目录并改名为 `ModbusStudio.App.exe` 即可恢复旧程序。请保留重要项目的独立副本。
 
 ## 本机联调
 
@@ -28,7 +40,15 @@ Modbus Studio 将 Modbus TCP / RTU 主站和模拟从站集成在同一个工作
 - 点主站右侧「＋」新增共享连接的任务。任务可单独设置站号、功能码、范围、周期和格式。先连接主站，再点子标签「启动任务」。同一串口上的多台设备请按站号分配不同任务。
 - 同一个连接按顺序执行请求。周期为目标间隔，设备响应慢时实际间隔会变长。切换标签不会停止轮询。主站「暂停轮询」只暂停自身，子任务可以继续。断开主站会停止全部所属任务。共享连接的传输错误可能影响其他任务。
 - 停止子任务时，尚在排队的请求会取消。已经发出的请求仍会占用连接直到收到响应或超时，停止的任务不再刷新读数。停止任务无法撤销已发出的写入。
-- 点击左侧名称定位标签，点「⋯」重命名，或在停止后移除新增标签。移除主站前先移除其子任务。初始主从站保留。关闭工作台会保存标签、布局、参数和点位格式，下次以离线状态打开。兼容 v0.5 的多标签设置，旧版程序保存配置时会丢失新版专属字段。
+- 点击左侧名称定位标签，点「⋯」重命名或移除配置。移除主站前先移除其子任务。工作区至少保留一个连接配置。
+
+### v0.9.4 工作区
+
+- **新建与切换**　新建项目只创建一个主站。顶部「主站」「从站」打开已有的同类连接，没有时自动创建。左侧「＋ 主站」「＋ 从站」始终新建连接。
+- **分屏**　同组有两个及以上标签时，右键点击要移出的标签，选择「向右拆分」或「向下拆分」。拖动分隔条调整大小，也可以拖动标签重新停靠。使用「视图 → 合并所有标签组」回到单组。
+- **关闭与重开**　点击标签上的 × 停止对应通信并保留配置。关闭主站会停止所属任务。点击资源管理器中的名称可重新打开，连接需手动启动。标签可以全部关闭。
+- **布局记忆**　正常退出后，本机记住分屏、面板和已关闭的标签，下次离线恢复。首次升级时，旧版只有初始主从站的本地工作区会收起从站，保留其配置。打开项目文件时按项目中的连接和任务创建标签，布局不写入项目文件。
+- **兼容性**　新版支持仅包含主站或仅包含从站的项目。旧版可能无法打开这类项目，跨版本使用时请另存副本。
 
 ## 点位报警和事件日志
 
@@ -156,7 +176,7 @@ TCP 与 RTU 采用相同的操作方式。功能码以十六进制显示，0F �
 
 定位只改变行选择，不改变读取范围，不发送写入指令。
 
-拖动面板标题可调整停靠位置。Ctrl+B、Ctrl+J 分别定位资源管理器和通信监控。左下角切换主题。连接参数、主题、布局和按日滚动的运行日志保存在 `%LOCALAPPDATA%/ModbusStudio`。原始报文仅保留在界面，报文和事件各保留最近 1500 行，暂停显示时仍通信，积压超过 2000 条会丢弃最早记录。TX/RX 汇总全部标签，ERR 表示工作台报告的错误次数。
+拖动面板标题可调整停靠位置。v0.9.4 中按 Ctrl+B、Ctrl+J 分别显示或隐藏资源管理器和通信监控。左下角切换主题。连接参数、主题、布局和按日滚动的运行日志保存在 `%LOCALAPPDATA%/ModbusStudio`。原始报文仅保留在界面，报文和事件各保留最近 1500 行，暂停显示时仍通信，积压超过 2000 条会丢弃最早记录。TX/RX 汇总全部标签，ERR 表示工作台报告的错误次数。
 
 ## 开发
 
@@ -166,9 +186,9 @@ TCP 与 RTU 采用相同的操作方式。功能码以十六进制显示，0F �
 .tools/sdk/dotnet.exe restore --packages "$PWD/.tools/packages" -r win-x64
 .tools/sdk/dotnet.exe test --no-restore -r win-x64
 .tools/sdk/dotnet.exe run --project src/ModbusStudio.App -r win-x64 --no-restore -- --smoke
-.tools/sdk/dotnet.exe publish src/ModbusStudio.App -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -o artifacts/v0.9.3
+.tools/sdk/dotnet.exe publish src/ModbusStudio.App -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -o artifacts/v0.9.4
 ```
 
-Debug 专用的 `--smoke` 在 TCP 回环临时端口和内存模拟串口执行界面测试，结果与截图写入 `artifacts/smoke-0.9.3`。Release 不包含测试入口。NModbus 仅用于独立互操作测试，生产代码在 Communication 层处理 MBAP、RTU 分帧、CRC 和原始帧，Core 处理寄存器与 PDU。
+Debug 专用的 `--smoke` 在 TCP 回环临时端口和内存模拟串口执行界面测试，结果与截图写入 `artifacts/smoke-0.9.4`。Release 不包含测试入口。NModbus 仅用于独立互操作测试，生产代码在 Communication 层处理 MBAP、RTU 分帧、CRC 和原始帧，Core 处理寄存器与 PDU。
 
 正式上架前沿用 0.x.y 版本号，0.9.x 之后的功能版可使用 0.10.0、0.11.0。
